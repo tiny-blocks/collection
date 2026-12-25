@@ -77,10 +77,10 @@ interface Pipeline
     public function first(mixed $defaultValueIfNotFound = null): mixed;
 
     /**
-     * Returns the element at the given zero-based index.
+     * Returns the element at the given zero-based position, whatever its key.
      *
-     * Eager: amortized O(P) on first terminal call. O(1) on subsequent calls (cached).
-     *        O(n) cached space.
+     * Eager: amortized O(P) on first terminal call. On subsequent calls (cached), O(1) for a list and
+     *        O(index) for other keys. O(n) cached space.
      * Lazy: O(P_index) per call. Short-circuits at the requested position. O(1) intermediate space.
      *
      * @template TDefault
@@ -111,4 +111,14 @@ interface Pipeline
      * @return Generator<int, TValue> A generator producing the processed elements.
      */
     public function process(): Generator;
+
+    /**
+     * Returns the resulting elements in the cheapest form the strategy has for a single read.
+     *
+     * Eager: amortized O(P) on first terminal call. O(1) on subsequent calls (the cached array itself).
+     * Lazy: O(P) per iteration. O(1) intermediate space.
+     *
+     * @return iterable<int|string, TValue> The cached array when eager, a generator when lazy.
+     */
+    public function elements(): iterable;
 }

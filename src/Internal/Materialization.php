@@ -27,12 +27,11 @@ final class Materialization
     /**
      * @template TElement
      * @param array<int|string, TElement> $source
-     * @param list<Operation<int|string, mixed>> $stages
      * @return Materialization<TElement>
      */
-    public static function from(array $source, array $stages): Materialization
+    public static function from(array $source): Materialization
     {
-        return new Materialization(source: $source, stages: $stages);
+        return new Materialization(source: $source, stages: []);
     }
 
     /**
@@ -41,14 +40,8 @@ final class Materialization
     public function elements(): array
     {
         if (is_null($this->cache)) {
-            $elements = $this->source;
-
-            foreach ($this->stages as $stage) {
-                $elements = $stage->apply(elements: $elements);
-            }
-
             /** @var array<int|string, TValue> $resolved */
-            $resolved = is_array($elements) ? $elements : iterator_to_array($elements);
+            $resolved = Stages::of(operations: $this->stages)->materializeFrom(source: $this->source);
             $this->cache = $resolved;
         }
 
@@ -62,7 +55,10 @@ final class Materialization
     public function withStage(Operation $operation): Materialization
     {
         return is_null($this->cache)
-            ? Materialization::from(source: $this->source, stages: [...$this->stages, $operation])
-            : Materialization::from(source: $this->cache, stages: [$operation]);
+            ? new Materialization(
+                source: $this->source,
+                stages: Stages::of(operations: $this->stages)->followedBy(operation: $operation)->operations
+            )
+            : new Materialization(source: $this->cache, stages: [$operation]);
     }
 }

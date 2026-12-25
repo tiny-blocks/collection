@@ -30,7 +30,7 @@ final readonly class EagerPipeline implements Pipeline
     {
         $elements = is_array($source) ? $source : iterator_to_array($source);
 
-        return new EagerPipeline(materialization: Materialization::from(source: $elements, stages: []));
+        return new EagerPipeline(materialization: Materialization::from(source: $elements));
     }
 
     /**
@@ -43,7 +43,7 @@ final readonly class EagerPipeline implements Pipeline
         $result = $factory();
         $elements = is_array($result) ? $result : iterator_to_array($result);
 
-        return new EagerPipeline(materialization: Materialization::from(source: $elements, stages: []));
+        return new EagerPipeline(materialization: Materialization::from(source: $elements));
     }
 
     public function last(mixed $defaultValueIfNotFound = null): mixed
@@ -76,11 +76,9 @@ final readonly class EagerPipeline implements Pipeline
 
     public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed
     {
-        $elements = $this->materialization->elements();
+        $found = $index < 0 ? [] : array_slice($this->materialization->elements(), $index, 1);
 
-        return array_key_exists($index, $elements)
-            ? $elements[$index]
-            : $defaultValueIfNotFound;
+        return $found === [] ? $defaultValueIfNotFound : array_last($found);
     }
 
     public function isEmpty(): bool
@@ -94,5 +92,10 @@ final readonly class EagerPipeline implements Pipeline
         $elements = $this->materialization->elements();
 
         yield from $elements;
+    }
+
+    public function elements(): array
+    {
+        return $this->materialization->elements();
     }
 }

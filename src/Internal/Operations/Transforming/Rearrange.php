@@ -6,37 +6,59 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Closure;
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Operations\Bulk;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\ComparatorRanking;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\NaturalRanking;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\Ranking;
 use TinyBlocks\Collection\Order;
 
-final readonly class Rearrange implements Operation
+final readonly class Rearrange implements Bulk
 {
-    private function __construct(private Order $order, private ?Closure $comparator)
+    private function __construct(private Order $order, private Ranking $ranking)
     {
     }
 
-    public static function by(Order $order, ?Closure $comparator = null): Rearrange
+    public static function by(Order $order, ?Closure $comparator): Rearrange
     {
-        return new Rearrange(order: $order, comparator: $comparator);
+        return new Rearrange(
+            order: $order,
+            ranking: is_null($comparator) ? new NaturalRanking() : new ComparatorRanking(comparator: $comparator)
+        );
     }
 
     public function apply(iterable $elements): Generator
     {
-        $materialized = is_array($elements) ? $elements : iterator_to_array($elements);
+        $keys = [];
+        $values = [];
 
-        $comparator = ($this->comparator
-            ?? static fn(mixed $first, mixed $second): int => ($first <=> $second));
+        foreach ($elements as $key => $value) {
+            $keys[] = $key;
+            $values[] = $value;
+        }
 
-        match ($this->order) {
-            Order::ASCENDING_KEY    => ksort($materialized),
-            Order::DESCENDING_KEY   => krsort($materialized),
-            Order::ASCENDING_VALUE  => uasort($materialized, $comparator),
-            Order::DESCENDING_VALUE => uasort(
-                $materialized,
-                static fn(mixed $first, mixed $second): int => $comparator($second, $first)
-            )
+        $positions = match ($this->order) {
+            Order::ASCENDING_KEY    => new NaturalRanking()->ascending(values: $keys),
+            Order::DESCENDING_KEY   => new NaturalRanking()->descending(values: $keys),
+            Order::ASCENDING_VALUE  => $this->ranking->ascending(values: $values),
+            Order::DESCENDING_VALUE => $this->ranking->descending(values: $values)
         };
 
-        yield from $materialized;
+        foreach (array_keys($positions) as $position) {
+            yield $keys[$position] => $values[$position];
+        }
+    }
+
+    public function applyToAll(array $elements): array
+    {
+        $arranged = $elements;
+
+        match ($this->order) {
+            Order::ASCENDING_KEY    => ksort($arranged),
+            Order::DESCENDING_KEY   => krsort($arranged),
+            Order::ASCENDING_VALUE  => $arranged = $this->ranking->ascending(values: $elements),
+            Order::DESCENDING_VALUE => $arranged = $this->ranking->descending(values: $elements)
+        };
+
+        return $arranged;
     }
 }
