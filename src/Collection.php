@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection;
 
 use Closure;
+use TinyBlocks\Collection\Internal\Comparing\Comparison;
+use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\EagerPipeline;
+use TinyBlocks\Collection\Internal\Hashing\Fingerprint;
 use TinyBlocks\Collection\Internal\LazyPipeline;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Each;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Equality;
@@ -23,7 +26,7 @@ use TinyBlocks\Collection\Internal\Operations\Transforming\Remove;
 use TinyBlocks\Collection\Internal\Operations\Transforming\RemoveAll;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Segment;
 use TinyBlocks\Collection\Internal\Pipeline;
-use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Collection\Internal\Serialization;
 use TinyBlocks\Mapper\Mapper;
 use Traversable;
 
@@ -84,7 +87,7 @@ class Collection implements Collectible
 
     public function each(Closure ...$actions): void
     {
-        Each::on(actions: $actions, elements: $this->pipeline->process());
+        Each::on(actions: $actions, elements: $this->pipeline->elements());
     }
 
     public function last(mixed $defaultValueIfNotFound = null): mixed
@@ -126,7 +129,12 @@ class Collection implements Collectible
 
     public function equals(Collectible $other): bool
     {
-        return Equality::compareAll(other: $other, elements: $this->pipeline->process());
+        return $this === $other || Sequence::of(elements: $this->pipeline->elements())->matches(
+            other: $other,
+            equality: static fn(mixed $left, mixed $right): bool => is_object($left)
+                && is_object($right)
+                && new Comparison()->areObjectsEqual(left: $left, right: $right)
+        );
     }
 
     public function filter(?Closure ...$predicates): static
@@ -136,12 +144,12 @@ class Collection implements Collectible
 
     public function findBy(Closure ...$predicates): mixed
     {
-        return Find::firstMatch(elements: $this->pipeline->process(), predicates: $predicates);
+        return Find::firstMatch(elements: $this->pipeline->elements(), predicates: $predicates);
     }
 
     public function reduce(Closure $accumulator, mixed $initial): mixed
     {
-        return Reduce::from(initial: $initial, elements: $this->pipeline->process(), accumulator: $accumulator);
+        return Reduce::from(initial: $initial, elements: $this->pipeline->elements(), accumulator: $accumulator);
     }
 
     public function remove(mixed $element): static
@@ -151,12 +159,13 @@ class Collection implements Collectible
 
     public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string
     {
-        $configuration = match ($keyPreservation) {
-            KeyPreservation::DISCARD  => Configuration::default()->discardingKeys(),
-            KeyPreservation::PRESERVE => Configuration::default()
-        };
-
-        return Mapper::create()->toJson(source: $this, configuration: $configuration);
+        return Mapper::create()->toJson(
+            source: Serialization::sourceOf(
+                elements: $this->pipeline->elements(),
+                collection: $this,
+                keyPreservation: $keyPreservation
+            )
+        );
     }
 
     public function flatten(): static
@@ -176,17 +185,55 @@ class Collection implements Collectible
 
     public function toArray(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): array
     {
-        $configuration = match ($keyPreservation) {
-            KeyPreservation::DISCARD  => Configuration::default()->discardingKeys(),
-            KeyPreservation::PRESERVE => Configuration::default()
-        };
-
-        return Mapper::create()->toArray(source: $this, configuration: $configuration);
+        return Mapper::create()->toArray(
+            source: Serialization::sourceOf(
+                elements: $this->pipeline->elements(),
+                collection: $this,
+                keyPreservation: $keyPreservation
+            )
+        );
     }
 
     public function contains(mixed $element): bool
     {
-        return Equality::exists(element: $element, elements: $this->pipeline->process());
+        return Equality::exists(element: $element, elements: $this->pipeline->elements());
+    }
+
+    /**
+     * Returns the elements as they are, without converting them.
+     *
+     * <p>Unlike {@see Collection::toArray()}, objects stay objects. The keys are preserved, so when a lazy
+     * collection yields the same key more than once, the last element of that key is the one returned.</p>
+     *
+     * <p>Eager: amortized O(P) on first terminal call, O(1) on subsequent calls (cached). Lazy: O(P) per call.
+     * O(n) space.</p>
+     *
+     * @return array<int|string, TValue> The elements, by key.
+     */
+    public function elements(): array
+    {
+        $elements = $this->pipeline->elements();
+
+        return is_array($elements) ? $elements : iterator_to_array($elements);
+    }
+
+    /**
+     * Returns a hash derived from the elements, in order.
+     *
+     * <p>The contract pairs with {@see Collection::equals()}: when <code>$a->equals($b)</code> holds,
+     * <code>$a->hashCode() === $b->hashCode()</code> also holds. As in <code>equals()</code>, keys and the class
+     * of the collection do not count. An element that declares <code>equals()</code> without
+     * <code>hashCode()</code> contributes only its class. A subclass that overrides <code>equals()</code> has to
+     * override <code>hashCode()</code> as well.</p>
+     *
+     * <p>Stability across versions is not guaranteed, so the hash is not meant to be stored. O(P + n) time,
+     * O(1) intermediate space.</p>
+     *
+     * @return string The hash of the elements.
+     */
+    public function hashCode(): string
+    {
+        return Fingerprint::of(elements: $this->pipeline->elements());
     }
 
     public function removeAll(?Closure $predicate = null): static
@@ -201,6 +248,6 @@ class Collection implements Collectible
 
     public function joinToString(string $separator): string
     {
-        return Join::elements(elements: $this->pipeline->process(), separator: $separator);
+        return Join::elements(elements: $this->pipeline->elements(), separator: $separator);
     }
 }

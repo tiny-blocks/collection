@@ -7,6 +7,7 @@ namespace TinyBlocks\Collection;
 use Closure;
 use Countable;
 use IteratorAggregate;
+use TinyBlocks\Collection\Exceptions\NegativeSliceOffset;
 use TinyBlocks\Mapper\IterableMappable;
 
 /**
@@ -46,6 +47,10 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Elements are materialized immediately into an array, enabling the fused-pass cache on the
      * first terminal access.
      *
+     * The keys are preserved. A generator may yield the same key more than once, as `yield from` over two lists
+     * does. An array holds one element per key, so only the last one of each key is kept. Pass
+     * `iterator_to_array($generator, false)` to keep all of them.
+     *
      * O(n) time, O(n) space. Iterates the input once and stores all elements.
      *
      * @param iterable<TValue> $elements The elements to populate the collection with.
@@ -57,6 +62,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Creates a collection populated with the given elements using lazy evaluation.
      *
      * Elements are processed on-demand through generators, consuming memory only as each element is yielded.
+     *
+     * A generator can be read only once, so the first terminal call consumes it. Comparing the collection, or
+     * hashing it, keeps in memory what was read from the generator, and the elements remain available.
      *
      * O(1) time, O(1) space. Stores a reference to the iterable without iterating.
      *
@@ -78,7 +86,8 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Creates a collection using eager evaluation from a closure that produces an iterable.
      *
      * The closure is invoked once at creation time and its result is materialized immediately
-     * into an array, enabling the fused-pass cache on the first terminal access.
+     * into an array, enabling the fused-pass cache on the first terminal access. Elements that share a key are
+     * reduced to the last one of them, as in {@see Collectible::createFrom()}.
      *
      * O(n) time, O(n) space. Invokes the closure and stores all yielded elements.
      *
@@ -112,7 +121,8 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Returns a new collection with the specified elements appended.
      *
-     * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
+     * Call site: amortized O(log m) time and space. Consecutive calls share a single pipeline stage in both
+     * eager and lazy modes, so adding in a loop stays close to linear.
      * Pass contribution: O(m) time, O(m) space (m = number of appended elements).
      *
      * @param TValue ...$elements The elements to append.
@@ -123,12 +133,13 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Applies one or more transformation functions to each element.
      *
-     * Transformations are applied in order. Each receives the current value and key.
+     * Transformations are applied in order. Each receives the current value and key. A native function that takes
+     * one argument, or that gives another meaning to the second one, has to be wrapped in a closure.
      *
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n * t) time, O(1) space (t = number of transformations).
      *
-     * @param Closure(TValue): mixed ...$transformations Functions applied to each element.
+     * @param Closure(TValue, array-key): mixed ...$transformations Functions applied to each element.
      * @return static A new collection with the transformed elements.
      */
     public function map(Closure ...$transformations): static;
@@ -142,7 +153,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *        O(n) cached space. a = number of actions.
      * Lazy: O(P + n * a) per call. O(1) intermediate space.
      *
-     * @param Closure(TValue): void ...$actions Actions to perform on each element.
+     * @param Closure(TValue, array-key): void ...$actions Actions to perform on each element and its key.
      */
     public function each(Closure ...$actions): void;
 
@@ -162,7 +173,8 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Returns a new collection sorted by the given order and optional comparator.
      *
-     * Without a comparator, the spaceship operator is used.
+     * Without a comparator, the spaceship operator is used. Elements keep their keys, and equal elements keep their
+     * order.
      *
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n log n) time, O(n) space. Buffers all elements before emitting any output.
@@ -199,10 +211,13 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     public function first(mixed $defaultValueIfNotFound = null): mixed;
 
     /**
-     * Returns the element at the given zero-based index.
+     * Returns the element at the given zero-based position.
      *
-     * Eager: amortized O(P) on first terminal call. O(1) on subsequent calls (cached).
-     *        O(n) cached space.
+     * The position is the place of the element in the iteration order, whatever its key. After `filter` or `sort`,
+     * or with string keys, position 0 is the element that `first` returns.
+     *
+     * Eager: amortized O(P) on first terminal call. On subsequent calls (cached), O(1) for a list and O(index)
+     *        for any other keys. O(n) cached space.
      * Lazy: O(P_index) per call. Short-circuits at the requested position. O(1) intermediate space.
      *
      * @template TDefault
@@ -215,7 +230,8 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Merges the elements of another Collectible into the current Collection.
      *
-     * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
+     * Call site: amortized O(log m) time and space. Consecutive calls share a single pipeline stage in both
+     * eager and lazy modes.
      * Pass contribution: O(m) time, O(m) space (m = number of elements in `other`).
      *
      * @param Collectible<TValue> $other The collection to merge with.
@@ -232,8 +248,10 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * touching the rest.
      *
      * @param int $offset Zero-based starting position.
-     * @param int $length Number of elements to include. Use -1 for "until the end".
+     * @param int $length Number of elements to include. Use -1 for "until the end". A length below -1 leaves out
+     *                    that many elements from the end, so -2 leaves out the last two.
      * @return static A new collection with the extracted segment.
+     * @throws NegativeSliceOffset If the offset is negative.
      */
     public function slice(int $offset, int $length = -1): static;
 
@@ -241,7 +259,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Compares this collection with another for element-wise equality.
      *
      * Two collections are equal when they have the same size and every pair at the same position
-     * satisfies the equality comparison.
+     * satisfies the equality comparison of {@see Collectible::contains()}. Keys do not count.
      *
      * Eager: O(P + n) on first terminal call. O(n) on subsequent calls (over cached result).
      *        Short-circuits at the first mismatch. O(n) cached space.
@@ -260,7 +278,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n * p) time, O(1) space (p = number of predicates).
      *
-     * @param (Closure(TValue): bool)|null ...$predicates Conditions each element must meet.
+     * @param (Closure(TValue, array-key): bool)|null ...$predicates Conditions each element and its key must meet.
      * @return static A new collection with only the matching elements.
      */
     public function filter(?Closure ...$predicates): static;
@@ -298,10 +316,11 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Returns a new collection with the specified element removed.
      *
-     * All occurrences of the element are removed.
+     * All occurrences of the element are removed, by the equality comparison of {@see Collectible::contains()}.
      *
-     * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
-     * Pass contribution: O(n) time, O(1) space.
+     * Call site: amortized O(log m) time and space. Consecutive calls share a single pipeline stage in both
+     * eager and lazy modes.
+     * Pass contribution: O(n * r) time, O(1) space (r = number of elements to remove).
      *
      * @param TValue $element The element to remove.
      * @return static A new collection without the specified element.
@@ -316,8 +335,10 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Lazy: O(P + n) per call. O(n) for the JSON string.
      *
      * The key preservation behavior should be provided from the `KeyPreservation` enum:
-     *  - {@see KeyPreservation::PRESERVE}: Preserves the array keys.
-     *  - {@see KeyPreservation::DISCARD}: Discards the array keys.
+     *  - {@see KeyPreservation::PRESERVE}: Preserves the array keys. A lazy collection may yield the same key more
+     *    than once, and then only the last element of that key is present.
+     *  - {@see KeyPreservation::DISCARD}: Discards the keys of the collection, so the result is a list with every
+     *    element. The keys inside the elements stay as they are.
      *
      * By default, `KeyPreservation::PRESERVE` is used.
      *
@@ -362,27 +383,42 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     public function isEmpty(): bool;
 
     /**
-     * Converts the Collection to an array.
+     * Converts the Collection to an array of portable values.
+     *
+     * The elements are serialized: an object becomes an array or a scalar, and a date becomes text. Iterate the
+     * collection to read the elements themselves.
      *
      * Eager: O(P + n) on first terminal call. O(n) on subsequent calls (over cached result).
      *        O(n) cached space.
      * Lazy: O(P + n) per call. O(n) for the resulting array.
      *
      * The key preservation behavior should be provided from the `KeyPreservation` enum:
-     *  - {@see KeyPreservation::PRESERVE}: Preserves the array keys.
-     *  - {@see KeyPreservation::DISCARD}: Discards the array keys.
+     *  - {@see KeyPreservation::PRESERVE}: Preserves the array keys. A lazy collection may yield the same key more
+     *    than once, and then only the last element of that key is present.
+     *  - {@see KeyPreservation::DISCARD}: Discards the keys of the collection, so the result is a list with every
+     *    element. The keys inside the elements stay as they are.
      *
      * By default, `KeyPreservation::PRESERVE` is used.
      *
      * @param KeyPreservation $keyPreservation The option to preserve or discard array keys.
-     * @return array<int|string, TValue> The resulting array.
+     * @return array<int|string, mixed> The resulting array, with every element serialized.
      */
     public function toArray(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): array;
 
     /**
      * Determines whether the collection contains the specified element.
      *
-     * Uses strict equality for scalars and loose equality for objects.
+     * Two elements are equal when the first rule that applies to them says so:
+     *
+     *  - Scalars, `null`, and arrays compare with `===`, and so does an object with anything that is not an object.
+     *  - An instance is always equal to itself. Enums, and native objects that hide their state (connections,
+     *    iterators), are equal only to themselves.
+     *  - Objects of the same class that declare a public `equals` compare through it. A date class has to declare
+     *    `hashCode` as well.
+     *  - Dates compare by the moment they represent, whatever their class and timezone.
+     *  - Any other objects are equal when they have the same class and equal properties. Scalars in the properties
+     *    compare with `===`, so `'00123'` differs from `'123'`. Arrays in the properties compare by key, in any order.
+     *    Objects in the properties compare by these rules, and may refer to each other in cycles.
      *
      * Eager: O(P + n) on first terminal call (triggers fused pass and scans the result).
      *        O(n) on subsequent calls (scans the cached result). Short-circuits when found.

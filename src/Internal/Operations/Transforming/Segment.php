@@ -6,6 +6,7 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
 use SplQueue;
+use TinyBlocks\Collection\Exceptions\NegativeSliceOffset;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
 final readonly class Segment implements Operation
@@ -16,6 +17,12 @@ final readonly class Segment implements Operation
 
     public static function from(int $length, int $offset): Segment
     {
+        if ($offset < 0) {
+            $template = 'A slice starts at a zero-based offset, got %d.';
+
+            throw new NegativeSliceOffset(message: sprintf($template, $offset));
+        }
+
         return new Segment(length: $length, offset: $offset);
     }
 

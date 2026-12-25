@@ -7,6 +7,7 @@ namespace TinyBlocks\Collection\Internal;
 use Closure;
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Replaying\ReplayableGenerator;
 
 /**
  * @template TValue
@@ -17,7 +18,7 @@ final readonly class LazyPipeline implements Pipeline
     /**
      * @param list<Operation<int|string, mixed>> $stages
      */
-    private function __construct(private iterable|Closure $source, private array $stages = [])
+    private function __construct(private iterable|Closure $source, private array $stages)
     {
     }
 
@@ -28,7 +29,12 @@ final readonly class LazyPipeline implements Pipeline
      */
     public static function from(iterable $source): LazyPipeline
     {
-        return new LazyPipeline(source: $source);
+        return new LazyPipeline(
+            source: $source instanceof Generator
+                ? ReplayableGenerator::from(generator: $source)->elements(...)
+                : $source,
+            stages: []
+        );
     }
 
     /**
@@ -38,7 +44,7 @@ final readonly class LazyPipeline implements Pipeline
      */
     public static function fromClosure(Closure $factory): LazyPipeline
     {
-        return new LazyPipeline(source: $factory);
+        return new LazyPipeline(source: $factory, stages: []);
     }
 
     public function last(mixed $defaultValueIfNotFound = null): mixed
@@ -54,10 +60,10 @@ final readonly class LazyPipeline implements Pipeline
 
     public function pipe(Operation $operation): Pipeline
     {
-        $stages = $this->stages;
-        $stages[] = $operation;
-
-        return new LazyPipeline(source: $this->source, stages: $stages);
+        return new LazyPipeline(
+            source: $this->source,
+            stages: Stages::of(operations: $this->stages)->followedBy(operation: $operation)->operations
+        );
     }
 
     public function count(): int
@@ -76,9 +82,11 @@ final readonly class LazyPipeline implements Pipeline
 
     public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed
     {
-        foreach ($this->process() as $currentIndex => $value) {
-            if ($currentIndex === $index) {
-                return $value;
+        $position = 0;
+
+        foreach ($this->process() as $element) {
+            if ($position++ === $index) {
+                return $element;
             }
         }
 
@@ -97,13 +105,14 @@ final readonly class LazyPipeline implements Pipeline
             ? ($this->source)()
             : $this->source;
 
-        foreach ($this->stages as $stage) {
-            $elements = $stage->apply(elements: $elements);
-        }
-
         /** @var iterable<int, TValue> $result */
-        $result = $elements;
+        $result = Stages::of(operations: $this->stages)->streamFrom(source: $elements);
 
         yield from $result;
+    }
+
+    public function elements(): Generator
+    {
+        return $this->process();
     }
 }

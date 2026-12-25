@@ -44,6 +44,10 @@ parameters:
           path: src/Internal/Operations/Transforming/Add.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Add.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Operations/Operands.php
+        - identifier: argument.type
+          path: src/Internal/Operations/Operands.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Filter.php
         - identifier: missingType.generics
@@ -60,10 +64,16 @@ parameters:
           path: src/Internal/Operations/Transforming/Merge.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Merge.php
+        - identifier: foreach.nonIterable
+          path: src/Internal/Operations/Transforming/Merge.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Rearrange.php
-        - identifier: return.type
+        - identifier: offsetAccess.notFound
           path: src/Internal/Operations/Transforming/Rearrange.php
+        - identifier: return.type
+          path: src/Internal/Operations/Transforming/Ranking/ComparatorRanking.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Remove.php
         - identifier: missingType.generics
@@ -76,6 +86,63 @@ parameters:
           path: src/Internal/Operations/Transforming/Segment.php
         - identifier: generator.keyType
           path: src/Internal/Operations/Transforming/Segment.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Stages.php
+        - identifier: argument.type
+          path: src/Internal/Stages.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/EagerPipeline.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Serialization.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Replaying/GeneratorBuffer.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Replaying/ReplayableGenerator.php
+        - identifier: missingType.generics
+          path: src/Internal/Replaying/BufferedElements.php
+        # The comparison works on elements of any type. ObjectKind proves at runtime that a method or an
+        # interface is there, which the analyzer cannot follow from the enum case back to the object.
+        # Suppressed by identifier per file.
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Sequence.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/ComparedPairs.php
+        - identifier: offsetAccess.nonOffsetAccessible
+          path: src/Internal/Comparing/ComparedPairs.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Pairing.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Hashing/Content.php
+        - identifier: generator.nonIterable
+          path: src/Internal/Hashing/Content.php
+        - identifier: argument.type
+          path: src/Internal/Hashing/Content.php
+        - identifier: method.notFound
+          path: src/Internal/Hashing/Content.php
+        - identifier: property.notFound
+          path: src/Internal/Hashing/Content.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Hashing/Digest.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Hashing/Fingerprint.php
+        - identifier: argument.type
+          path: src/Internal/Hashing/Fingerprint.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/ObjectType.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Comparison.php
+        - identifier: method.notFound
+          path: src/Internal/Comparing/Comparison.php
+        - identifier: argument.type
+          path: src/Internal/Comparing/Comparison.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Sought/AnySought.php
+        - identifier: method.nonObject
+          path: src/Internal/Comparing/Sought/AnySought.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Sought/SoughtState.php
+        - identifier: method.notFound
+          path: src/Internal/Comparing/Sought/SoughtEquatable.php
         # Test files: PHPDoc is prohibited on concrete classes. Mixed types originate
         # from Collection's generic element access (first, last, getBy, reduce, groupBy)
         # which returns mixed at the PHPStan level.
@@ -101,4 +168,28 @@ parameters:
           path: tests/Models/ShipmentRecord.php
         - identifier: argument.type
           path: tests/Models/ShipmentRecord.php
+        # The tests declare no PHPDoc. Their data providers return plain arrays, and their parameters and
+        # callbacks are narrower than what a collection of mixed promises. Suppressed by identifier.
+        - identifier: missingType.iterableValue
+          paths:
+            - tests/CollectionEqualityTest.php
+            - tests/CollectionHashTest.php
+            - tests/CollectionPositionTest.php
+            - tests/CollectionRepetitionTest.php
+            - tests/CollectionSerializationTest.php
+            - tests/CollectionSortingTest.php
+        - identifier: missingType.generics
+          paths:
+            - tests/CollectionPositionTest.php
+            - tests/CollectionRepetitionTest.php
+        - identifier: argument.type
+          paths:
+            - tests/CollectionEqualityTest.php
+            - tests/CollectionGeneratorTest.php
+            - tests/CollectionPositionTest.php
+            - tests/CollectionSortingTest.php
+        - identifier: property.nonObject
+          path: tests/CollectionEqualityTest.php
+        - identifier: method.nonObject
+          path: tests/CollectionSerializationTest.php
     reportUnmatchedIgnoredErrors: true

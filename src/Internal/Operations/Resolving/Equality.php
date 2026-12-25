@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Collection\Internal\Operations\Resolving;
 
-use Iterator;
-use TinyBlocks\Collection\Collectible;
+use TinyBlocks\Collection\Internal\Comparing\Sequence;
+use TinyBlocks\Collection\Internal\Comparing\Sought\SoughtElement;
 
 final class Equality
 {
@@ -18,40 +18,8 @@ final class Equality
      */
     public static function exists(mixed $element, iterable $elements): bool
     {
-        foreach ($elements as $current) {
-            if (Equality::areSame(other: $element, element: $current)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public static function areSame(mixed $other, mixed $element): bool
-    {
-        if (is_object($element) !== is_object($other)) {
-            return false;
-        }
-
-        return is_object($element)
-            ? $element == $other
-            : $element === $other;
-    }
-
-    /**
-     * @param Collectible<mixed> $other
-     * @param Iterator<int|string, mixed> $elements
-     */
-    public static function compareAll(Collectible $other, Iterator $elements): bool
-    {
-        foreach ($other as $value) {
-            if (!$elements->valid() || !Equality::areSame(other: $value, element: $elements->current())) {
-                return false;
-            }
-
-            $elements->next();
-        }
-
-        return !$elements->valid();
+        return is_array($elements) && !is_object($element)
+            ? in_array($element, $elements, true)
+            : Sequence::of(elements: $elements)->holds(sought: SoughtElement::from(element: $element));
     }
 }
