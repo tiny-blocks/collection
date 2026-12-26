@@ -5,854 +5,369 @@
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
-    + [Concrete implementation](#concrete-implementation)
-    + [Extending Collection](#extending-collection)
-    + [Mapping to and from a source](#mapping-to-and-from-a-source)
-    + [Writing](#writing)
-        - [Adding elements](#adding-elements)
-        - [Merging collections](#merging-collections)
-        - [Removing elements](#removing-elements)
-    + [Filtering](#filtering)
-        - [Filter by predicate](#filter-by-predicate)
-    + [Ordering](#ordering)
-        - [Sort by order and custom comparator](#sort-by-order-and-custom-comparator)
-    + [Retrieving](#retrieving)
-        - [Retrieve count](#retrieve-count)
-        - [Check if empty](#check-if-empty)
-        - [Retrieve by condition](#retrieve-by-condition)
-        - [Retrieve single elements](#retrieve-single-elements)
-        - [Retrieve collection segments](#retrieve-collection-segments)
-        - [Retrieve all elements](#retrieve-all-elements)
-    + [Comparing](#comparing)
-        - [Check if collection contains element](#check-if-collection-contains-element)
-        - [Compare collections for equality](#compare-collections-for-equality)
-        - [Hash a collection](#hash-a-collection)
-    + [Aggregation](#aggregation)
-    + [Transforming](#transforming)
-        - [Applying actions without modifying elements](#applying-actions-without-modifying-elements)
-        - [Grouping elements](#grouping-elements)
-        - [Mapping elements](#mapping-elements)
-        - [Flattening elements](#flattening-elements)
-        - [Convert to array](#convert-to-array)
-        - [Convert to JSON](#convert-to-json)
+    + [Creating a collection](#creating-a-collection)
+    + [Declaring a typed collection](#declaring-a-typed-collection)
+    + [Adding and removing elements](#adding-and-removing-elements)
+    + [Filtering, sorting, and slicing](#filtering-sorting-and-slicing)
+    + [Transforming elements](#transforming-elements)
+    + [Reading elements](#reading-elements)
+    + [Aggregating elements](#aggregating-elements)
+    + [Comparing elements and collections](#comparing-elements-and-collections)
+    + [Converting to array and JSON](#converting-to-array-and-json)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
 
 ## Overview
 
-Models a type-safe, fluent collection API for PHP, unifying arrays, iterators,
-and [generators](https://www.php.net/manual/en/language.generators.overview.php) behind a single
-Collectible contract. Supports both eager and lazy evaluation pipelines, with chainable operations for mapping,
-filtering, grouping, reducing, and joining. Designed for predictable memory and CPU profiles in data-intensive
-workloads.
+Gives arrays, iterators, and generators one immutable and fluent collection API, with operations to filter, sort,
+transform, group, compare, and serialize elements. A collection is eager, for data that is read many times, or lazy, for
+data that is streamed.
+
+Extend `Collection` to give a list of domain objects its own type and methods. The conversion of the elements to and
+from arrays and JSON is done by [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper).
 
 ## Installation
 
-```
+```bash
 composer require tiny-blocks/collection
 ```
 
 ## How to use
 
-The library exposes the available behaviors through the `Collectible` interface and provides utilities to manipulate
-collections of various types.
+### Creating a collection
 
-### Concrete implementation
-
-The `Collection` class implements the `Collectible` interface and provides a concrete implementation for handling
-collections.
-
-It allows for adding, removing, filtering, and sorting elements, as well as transforming them into different formats
-like arrays and JSON.
-
-The class is designed to work with generic key-value pairs, ensuring type safety and flexibility for a variety of use
-cases.
+`Collection` implements the `Collectible` interface. Every operation that changes the elements returns a new collection
+and leaves the original as it is, so calls can be chained.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Example;
-
 use TinyBlocks\Collection\Collection;
-use TinyBlocks\Collection\Order;
 use TinyBlocks\Collection\KeyPreservation;
+use TinyBlocks\Collection\Order;
 
-$collection = Collection::createFrom(elements: [1, 2, 3, 4, 5])
+$collection = Collection::createFrom(elements: [3, 1, 5, 4, 2])
     ->add(6, 7)
-    ->sort(order: Order::ASCENDING_VALUE)
     ->filter(predicates: static fn(int $value): bool => $value > 3)
-    ->map(transformations: static fn(int $value): int => $value * 2)
-    ->toArray(keyPreservation: KeyPreservation::DISCARD);
+    ->sort(order: Order::ASCENDING_VALUE)
+    ->map(transformations: static fn(int $value): int => $value * 2);
 
-# Output: [8, 10, 12, 14]
+$collection->toArray(keyPreservation: KeyPreservation::DISCARD); # [8,10,12,14]
 ```
 
-### Extending Collection
+An eager collection copies the source into memory and keeps the result of the operations after the first read. A lazy
+collection reads the source and runs the operations again each time it is read.
 
-Domain collections should extend the `Collection` class to inherit all collection behavior:
+| Method                            | Evaluation | Source                                                       |
+|-----------------------------------|------------|--------------------------------------------------------------|
+| `createFrom(elements:)`           | Eager      | Any iterable.                                                |
+| `createFromEmpty()`               | Eager      | No elements.                                                 |
+| `createFromClosure(factory:)`     | Eager      | A closure that returns an iterable, called once at creation. |
+| `createLazyFrom(elements:)`       | Lazy       | Any iterable. A generator can be read only once.             |
+| `createLazyFromEmpty()`           | Lazy       | No elements.                                                 |
+| `createLazyFromClosure(factory:)` | Lazy       | A closure that returns an iterable, called on every read.    |
+
+Use `createLazyFromClosure` to stream a generator that has to be read more than once.
 
 ```php
 <?php
 
 declare(strict_types=1);
-
-namespace Example;
 
 use TinyBlocks\Collection\Collection;
 
-final class Invoices extends Collection
-{
-    public function totalAmount(): float
-    {
-        return $this->reduce(
-            accumulator: static fn(float $carry, Invoice $invoice): float => $carry + $invoice->amount,
-            initial: 0.0
-        );
+$numbers = Collection::createLazyFromClosure(factory: static function (): Generator {
+    for ($number = 1; $number <= 1_000_000; $number++) {
+        yield $number;
     }
-}
+});
+
+$numbers->first(); # 1
+$numbers->count(); # 1000000
 ```
 
-### Mapping to and from a source
+### Declaring a typed collection
 
-`Collection` implements the `IterableMappable` contract from
-[tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), so a collection maps itself to and from arrays,
-JSON, and iterables. PHP carries no runtime element type for a collection, so a typed collection declares its
-element with the `#[ElementType]` attribute. The mapper builds each element through the declared type. Without
-the attribute, elements pass through unchanged.
-
-An invoice the collection holds.
+Extend `Collection` to add the methods of the domain. `#[ElementType]` tells the mapper which class to build for each
+element of a source. Without the attribute, the mapper keeps the elements as they come.
 
 ```php
 <?php
 
 declare(strict_types=1);
-
-namespace Example;
-
-final readonly class Invoice
-{
-    public function __construct(public string $id, public float $amount, public string $customer)
-    {
-    }
-}
-```
-
-The collection declares its element type with the attribute.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace Example;
 
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Mapper\ElementType;
+use TinyBlocks\Mapper\Mapper;
+
+final readonly class Invoice
+{
+    public function __construct(public string $id, public int $cents, public string $customer)
+    {
+    }
+}
 
 #[ElementType(Invoice::class)]
 final class Invoices extends Collection
 {
+    public function totalInCents(): int
+    {
+        return $this->reduce(
+            accumulator: static fn(int $total, Invoice $invoice): int => $total + $invoice->cents,
+            initial: 0
+        );
+    }
 }
+
+$invoices = Mapper::create()->toObject(type: Invoices::class, source: [
+    ['id' => 'INV-001', 'cents' => 10000, 'customer' => 'Alice'],
+    ['id' => 'INV-002', 'cents' => 20000, 'customer' => 'Bob']
+]);
+
+$invoices->totalInCents(); # 30000
+$invoices->first()->id;    # INV-001
 ```
 
-The mapper builds the typed collection from a list of rows and serializes it back symmetrically.
+The class of the elements is not checked. `Invoices::createFrom` accepts any element, and `map` or `groupBy` on
+`Invoices` returns an `Invoices` with whatever the closure produced.
+
+### Adding and removing elements
+
+`add` and `remove` work with elements, `merge` with another collection, and `removeAll` with a condition.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use Example\Invoices;
-use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Collection\Collection;
 
-$mapper = Mapper::create();
+$collection = Collection::createFrom(elements: [1, 2, 3]);
 
-$invoices = $mapper->toObject(type: Invoices::class, source: [
-    ['id' => 'INV-001', 'amount' => 100.0, 'customer' => 'Alice'],
-    ['id' => 'INV-002', 'amount' => 200.0, 'customer' => 'Bob']
-]);
-
-$rows = $mapper->toArray(source: $invoices);
+$collection->add(4, 5)->toArray();                                         # [1,2,3,4,5]
+$collection->merge(other: Collection::createFrom(elements: [3]))->count(); # 4
+$collection->remove(element: 1)->contains(element: 1);                     # false
+$collection->removeAll()->isEmpty();                                       # true
+$collection->removeAll(static fn(int $value): bool => $value > 1)->count(); # 1
 ```
 
-`toArray` and `toJson` on the collection produce the same portable shape, so a collection serializes without an
-explicit `Mapper` at the call site.
+`remove` drops every occurrence of the element, by the rules in
+[Comparing elements and collections](#comparing-elements-and-collections). `add` and `merge` renumber the keys, string
+keys included.
 
-### Writing
+### Filtering, sorting, and slicing
 
-These methods enable adding, removing, and modifying elements in the Collection.
+`filter` keeps the elements that satisfy all the predicates. Without a predicate, it drops the falsy values, such as
+`null`, `false`, `0`, and `''`.
 
-#### Adding elements
+```php
+<?php
 
-* `add`: Returns a new collection with the specified elements appended.
+declare(strict_types=1);
 
-  ```php
-  <?php
+use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\Order;
 
-  declare(strict_types=1);
+$words = Collection::createFrom(elements: ['pear', '', 'fig', 'banana']);
 
-  use TinyBlocks\Collection\Collection;
+$words->filter()->count();                                                  # 3
+$words->filter(static fn(string $word): bool => strlen($word) > 3)->count(); # 2
 
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->add(4, 5, 6);
-  ```
+$words->filter()->sort(order: Order::ASCENDING_VALUE)->first(); # banana
 
-  ```php
-  <?php
+$words->filter()->sort(
+    order: Order::ASCENDING_VALUE,
+    comparator: static fn(string $left, string $right): int => strlen($left) <=> strlen($right)
+)->first(); # fig
 
-  declare(strict_types=1);
+$words->slice(offset: 2, length: 1)->first(); # fig
+```
 
-  use TinyBlocks\Collection\Collection;
+| `Order`            | Sorts by                                             |
+|--------------------|------------------------------------------------------|
+| `ASCENDING_KEY`    | Key, ascending. The default. Ignores the comparator. |
+| `DESCENDING_KEY`   | Key, descending. Ignores the comparator.             |
+| `ASCENDING_VALUE`  | Value, ascending, through the comparator if given.   |
+| `DESCENDING_VALUE` | Value, descending, through the comparator if given.  |
 
-  $collection = Collection::createFromEmpty();
-  $collection->add('X', 'Y', 'Z');
-  ```
+* Elements keep their keys in the three operations, and equal elements keep their order in `sort`.
+* `sort` and `groupBy` hold all the elements in memory, even in a lazy collection.
+* `slice` goes to the end when `length` is omitted or `-1`. A length below `-1` leaves out that many elements from the
+  end, so `-2` leaves out the last two. A negative offset raises `NegativeSliceOffset`.
 
-  Consecutive calls share a single pipeline stage, so adding in a loop stays close to linear.
+### Transforming elements
 
-#### Merging collections
+`map` changes each element, `flatten` opens nested iterables by one level, and `groupBy` collects the elements in arrays
+under the key that the classifier returns.
 
-* `merge`: Merges the elements of another Collectible into the current Collection.
+```php
+<?php
 
-  ```php
-  <?php
+declare(strict_types=1);
 
-  declare(strict_types=1);
+use TinyBlocks\Collection\Collection;
 
-  use TinyBlocks\Collection\Collection;
+$stock = Collection::createFrom(elements: ['pear' => 3, 'fig' => 8]);
 
-  $collectionA = Collection::createFrom(elements: [1, 2]);
-  $collectionB = Collection::createFrom(elements: [3, 4]);
-  $collectionA->merge(other: $collectionB);
-  ```
+$stock->map(static fn(int $amount): int => $amount * 2)->toArray(); # {"pear":6,"fig":16}
+$stock->map(static fn(int $amount, string $name): string => "$name: $amount")->first(); # pear: 3
 
-#### Removing elements
+Collection::createFrom(elements: [[1, 2], [3], 4])->flatten()->toArray(); # [1,2,3,4]
 
-* `remove`: Returns a new collection with all occurrences of the specified element removed. Elements are compared by
-  the rules of [contains](#check-if-collection-contains-element).
+Collection::createFrom(elements: ['fig', 'pear', 'plum'])
+    ->groupBy(classifier: static fn(string $word): string => $word[0])
+    ->toArray(); # {"f":["fig"],"p":["pear","plum"]}
+```
 
-  ```php
-  <?php
+The closures of `map`, `filter`, and `each` receive the value and its key. Wrap a native function, such as `trim`, in a
+closure, or the key is passed as its second argument.
 
-  declare(strict_types=1);
+### Reading elements
 
-  use TinyBlocks\Collection\Collection;
+Iterate with `foreach` or read what you need directly.
 
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->remove(element: 1);
-  ```
-* `removeAll`: Returns a new collection with elements removed.
+```php
+<?php
 
-    + **With a predicate**: Removes only the elements that satisfy the given predicate.
+declare(strict_types=1);
 
-      ```php
-      <?php
+use TinyBlocks\Collection\Collection;
 
-      declare(strict_types=1);
+$prices = Collection::createFrom(elements: ['pear' => 30, 'fig' => 80, 'plum' => 50]);
 
-      use TinyBlocks\Collection\Collection;
+$prices->getBy(index: 1);                                            # 80
+$prices->getBy(index: 9, defaultValueIfNotFound: 0);                 # 0
+$prices->findBy(static fn(int $price): bool => $price > 40);         # 80
+$prices->elements();                                                 # {"pear":30,"fig":80,"plum":50}
 
-      $collection = Collection::createFrom(elements: $amounts);
-      $collection->removeAll(predicate: static fn(Amount $amount): bool => $amount->value > 10.0);
-      ```
-    + **Without a predicate**: Removes all elements from the Collection.
+$prices->each(actions: static function (int $price, string $name): void {
+    printf("%s costs %d\n", $name, $price);
+});
+# pear costs 30
+# fig costs 80
+# plum costs 50
+```
 
-      ```php
-      <?php
+| Method                                   | Returns                                                                 |
+|------------------------------------------|-------------------------------------------------------------------------|
+| `count()`                                | The number of elements.                                                 |
+| `isEmpty()`                              | `true` when there are no elements.                                      |
+| `first(defaultValueIfNotFound:)`         | The first element, or the default, which is `null` when omitted.        |
+| `last(defaultValueIfNotFound:)`          | The last element, or the default, which is `null` when omitted.         |
+| `getBy(index:, defaultValueIfNotFound:)` | The element at a zero-based position, whatever its key, or the default. |
+| `findBy(predicates:)`                    | The first element that satisfies any of the predicates, or `null`.      |
+| `elements()`                             | A native array with the elements as they are, under their keys.         |
+| `each(actions:)`                         | Nothing. Runs the actions on every element at once and ends the chain.  |
 
-      declare(strict_types=1);
+### Aggregating elements
 
-      use TinyBlocks\Collection\Collection;
+`reduce` combines the elements into one value, and `joinToString` into one text.
 
-      $collection = Collection::createFrom(elements: [1, 2, 3]);
-      $collection->removeAll();
-      ```
+```php
+<?php
 
-### Filtering
+declare(strict_types=1);
 
-These methods enable filtering elements in the Collection based on specific conditions.
+use TinyBlocks\Collection\Collection;
 
-#### Filter by predicate
+$collection = Collection::createFrom(elements: [10, 20, 30]);
 
-* `filter`: Retains only elements satisfying all given predicates.
+$collection->reduce(accumulator: static fn(int $total, int $value): int => $total + $value, initial: 0); # 60
+$collection->joinToString(separator: ', ');                                                              # 10, 20, 30
+```
 
-    + **With predicates**: Retains elements that satisfy the provided predicates.
+### Comparing elements and collections
 
-      ```php
-      <?php
+`contains`, `remove`, and `equals` compare objects by their content, so two instances with the same values are equal.
 
-      declare(strict_types=1);
+```php
+<?php
 
-      use TinyBlocks\Collection\Collection;
+declare(strict_types=1);
 
-      $collection = Collection::createFrom(elements: $amounts);
-      $collection->filter(predicates: static fn(Amount $amount): bool => $amount->value > 100);
-      ```
-    + **Without predicates**: Removes all falsy values (e.g., `null`, `false`, `0`, `''`, empty arrays).
+use TinyBlocks\Collection\Collection;
 
-      ```php
-      <?php
+final readonly class PostalCode
+{
+    public function __construct(public string $value)
+    {
+    }
+}
 
-      declare(strict_types=1);
+$codes = Collection::createFrom(elements: [new PostalCode(value: '00123')]);
+$other = Collection::createFrom(elements: [new PostalCode(value: '00123')]);
 
-      use TinyBlocks\Collection\Collection;
+$codes->contains(element: new PostalCode(value: '00123')); # true
+$codes->contains(element: new PostalCode(value: '123'));   # false
+$codes->equals(other: $other);                             # true
+$codes->hashCode() === $other->hashCode();                 # true
+```
 
-      $collection = Collection::createFrom(elements: [0, 1, null, 2, '', 3]);
-      $collection->filter();
-      ```
+The first rule that applies to the two elements decides:
 
-### Ordering
+| Elements                                         | Equal when                                               |
+|--------------------------------------------------|----------------------------------------------------------|
+| Scalars, `null`, and arrays                      | They are identical (`===`).                              |
+| The same instance                                | Always.                                                  |
+| Enums, and native objects that hide their state  | Only when they are the same instance.                    |
+| Objects of the same class with a public `equals` | `equals` says so. A date class needs `hashCode` as well. |
+| Dates                                            | They represent the same moment, in any timezone.         |
+| Any other objects                                | They have the same class and equal properties.           |
 
-These methods enable sorting elements in the Collection based on the specified order and optional comparator.
+* `equals` compares the elements in order. The keys and the class of the collections do not count.
+* A subclass or an element that declares its own `equals` should declare `hashCode` as well.
+* Do not store the result of `hashCode`. Its value is not guaranteed to be stable.
 
-#### Sort by order and custom comparator
+### Converting to array and JSON
 
-* `sort`: Returns a new sorted collection. Elements keep their keys, and equal elements keep their order.
+`toArray` and `toJson` serialize the elements: an object becomes an array or a scalar, and a date becomes text. Use
+`elements` to get the objects themselves.
 
-  ```
-  Order::ASCENDING_KEY: Sorts the collection in ascending order by key.
-  Order::DESCENDING_KEY: Sorts the collection in descending order by key.
-  Order::ASCENDING_VALUE: Sorts the collection in ascending order by value.
-  Order::DESCENDING_VALUE: Sorts the collection in descending order by value.
-  ```
+```php
+<?php
 
-  By default, `Order::ASCENDING_KEY` is used.
+declare(strict_types=1);
 
-  ```php
-  <?php
+use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\KeyPreservation;
 
-  declare(strict_types=1);
+$dates = Collection::createFrom(elements: [new DateTimeImmutable('2026-01-01T00:00:00+00:00')]);
+$dates->toArray(); # ["2026-01-01T00:00:00+00:00"]
 
-  use TinyBlocks\Collection\Collection;
-  use TinyBlocks\Collection\Order;
+$numbers = Collection::createFrom(elements: [1, 2, 3])->filter(static fn(int $value): bool => $value > 1);
+$numbers->toJson();                                          # {"1":2,"2":3}
+$numbers->toJson(keyPreservation: KeyPreservation::DISCARD); # [2,3]
+```
 
-  $collection = Collection::createFrom(elements: [3, 1, 2]);
-  $collection->sort(order: Order::DESCENDING_VALUE);
-  ```
-
-  Sort the Collection using a custom comparator to determine how elements should be compared.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-  use TinyBlocks\Collection\Order;
-
-  $collection = Collection::createFrom(elements: $amounts);
-  $collection->sort(
-      order: Order::ASCENDING_VALUE,
-      comparator: static fn(Amount $first, Amount $second): int => $first->value <=> $second->value
-  );
-  ```
-
-### Retrieving
-
-These methods allow access to elements within the Collection, such as fetching the first or last element, counting the
-elements, or finding elements that match a specific condition.
-
-#### Retrieve count
-
-* `count`: Returns the total number of elements in the Collection.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->count();
-  ```
-
-#### Check if empty
-
-* `isEmpty`: Determines whether the collection has no elements.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFromEmpty();
-  $collection->isEmpty();
-  ```
-
-#### Retrieve by condition
-
-* `findBy`: Finds the first element that satisfies any given predicate, or returns `null` if no predicate matches.
-  When called without predicates, it returns `null`.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: $cryptos);
-  $collection->findBy(predicates: static fn(CryptoCurrency $crypto): bool => $crypto->symbol === 'ETH');
-  ```
-
-#### Retrieve single elements
-
-* `first`: Retrieves the first element from the Collection or returns a default value if the Collection is empty.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->first(defaultValueIfNotFound: 'fallback');
-  ```
-* `getBy`: Retrieves an element by its zero-based position or returns a default value if there is none. The position
-  is the place of the element in the iteration, whatever its key.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-  use TinyBlocks\Collection\Order;
-
-  $collection = Collection::createFrom(elements: ['c' => 3, 'a' => 1, 'b' => 2]);
-  $collection->getBy(index: 0, defaultValueIfNotFound: 'fallback');                                       # 3
-  $collection->sort(order: Order::ASCENDING_VALUE)->getBy(index: 0, defaultValueIfNotFound: 'fallback'); # 1
-  ```
-* `last`: Retrieves the last element from the Collection or returns a default value if the Collection is empty.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->last(defaultValueIfNotFound: 'fallback');
-  ```
-
-#### Retrieve collection segments
-
-* `slice`: Extracts a contiguous segment of the collection, starting at the specified offset.
-  If length is not provided or set to -1, it returns all elements from the specified offset to the end.
-  If length is below -1, it excludes that many elements from the end, so -2 leaves out the last two.
-  A negative offset raises `NegativeSliceOffset`.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3, 4, 5]);
-  $collection->slice(offset: 1, length: 2);  # 2, 3
-  $collection->slice(offset: 1, length: -2); # 2, 3
-  ```
-
-#### Retrieve all elements
-
-* `elements`: Returns the elements as they are, under their keys. Objects stay objects, unlike in
-  [toArray](#convert-to-array), which serializes them.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  namespace Example;
-
-  use DateTimeImmutable;
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [new DateTimeImmutable('2026-01-01T00:00:00+00:00')]);
-  $collection->elements(); # [DateTimeImmutable]
-  $collection->toArray();  # ['2026-01-01T00:00:00+00:00']
-  ```
-
-### Comparing
-
-These methods enable comparing collections to check for equality or to verify element membership.
-
-#### Check if collection contains element
-
-* `contains`: Checks if the Collection contains a specific element.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->contains(element: 5);
-  ```
-
-  `contains`, `remove`, and `equals` compare two elements by the first of these rules that applies to them:
-
-    + Scalars, `null`, and arrays compare with `===`, and so does an object with anything that is not an object.
-    + An instance is always equal to itself. Enums, and native objects that hide their state (connections, iterators),
-      are equal only to themselves.
-    + Objects of the same class that declare a public `equals` compare through it. A date class has to declare
-      `hashCode` as well.
-    + Dates compare by the moment they represent, whatever their class and timezone.
-    + Any other objects are equal when they have the same class and equal properties. Scalars in the properties compare
-      with `===`, arrays in the properties compare by key in any order, and objects in the properties compare by these
-      rules, even when they refer to each other in cycles.
-
-  The postal code an object holds is then never confused with another one that is the same number.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  final readonly class PostalCode
-  {
-      public function __construct(public string $value)
-      {
-      }
-  }
-
-  $collection = Collection::createFrom(elements: [new PostalCode(value: '00123')]);
-  $collection->contains(element: new PostalCode(value: '00123')); # true
-  $collection->contains(element: new PostalCode(value: '123'));   # false
-  ```
-
-#### Compare collections for equality
-
-* `equals`: Compares the current Collection with another collection for element-wise equality. The order counts. The
-  keys and the class of the collection do not.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collectionA = Collection::createFrom(elements: [1, 2, 3]);
-  $collectionB = Collection::createFrom(elements: [1, 2, 3]);
-  $collectionA->equals(other: $collectionB);
-  ```
-
-#### Hash a collection
-
-* `hashCode`: Returns a hash derived from the elements, in order. Equal collections have the same hash.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collectionA = Collection::createFrom(elements: [1, 2, 3]);
-  $collectionB = Collection::createLazyFrom(elements: [1, 2, 3]);
-  $collectionA->hashCode() === $collectionB->hashCode(); # true
-  ```
-
-  An element that declares `equals` without `hashCode` contributes only its class to the hash. A subclass of `Collection`
-  that overrides `equals` has to override `hashCode` as well. Stability across versions is not guaranteed, so the hash is
-  not meant to be stored.
-
-  With `equals` and `hashCode`, a collection takes part in the comparison of a
-  [value object](https://github.com/tiny-blocks/value-object) that holds it, from its version 5.1 on. Two value objects
-  that hold equal collections are equal.
-
-### Aggregation
-
-These methods perform operations that return a single value based on the Collection's content, such as summing or
-combining elements.
-
-* `reduce`: Combines all elements in the Collection into a single value using the provided accumulator function and an
-  initial value. This method is helpful for accumulating results, like summing or concatenating values.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [10.0, 20.0, 30.0]);
-  $collection->reduce(
-      accumulator: static fn(float $carry, float $amount): float => $carry + $amount,
-      initial: 0.0
-  );
-  ```
-* `joinToString`: Joins all elements into a string with the given separator.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: ['a', 'b', 'c']);
-  $collection->joinToString(separator: ', ');
-  ```
-
-### Transforming
-
-These methods allow the Collection's elements to be transformed or converted into different formats.
-
-#### Applying actions without modifying elements
-
-* `each`: Executes actions on each element in the Collection without modification.
-  The method is helpful for performing side effects, such as logging or accumulating values.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $total = 0.0;
-  $collection = Collection::createFrom(elements: $amounts);
-  $collection->each(actions: static function (Amount $amount) use (&$total): void {
-      $total += $amount->value;
-  });
-  ```
-
-#### Grouping elements
-
-* `groupBy`: Groups the elements in the Collection based on the provided classifier.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: $amounts);
-  $collection->groupBy(classifier: static fn(Amount $amount): string => $amount->currency->name);
-  ```
-
-#### Mapping elements
-
-* `map`: Applies transformations to each element in the Collection and returns a new collection with the transformed
-  elements.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [1, 2, 3]);
-  $collection->map(transformations: static fn(int $value): int => $value * 2);
-  ```
-
-  Each transformation receives the value and its key, as predicates and actions do. A native function that takes one
-  argument, or that gives another meaning to the second one, has to be wrapped in a closure.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: ['a' => ' x ', 'b' => ' y ']);
-  $collection->map(transformations: static fn(string $value): string => trim($value));
-  $collection->map(transformations: static fn(string $value, string $key): string => sprintf('%s=%s', $key, $value));
-  ```
-
-#### Flattening elements
-
-* `flatten`: Flattens nested iterables by exactly one level. Non-iterable elements are yielded as-is.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-
-  $collection = Collection::createFrom(elements: [[1, 2], [3, 4], 5]);
-  $collection->flatten();
-  ```
-
-#### Convert to array
-
-* `toArray`: Converts the Collection into an array of portable values. The elements are serialized: an object becomes
-  an array or a scalar, and a date becomes text. Use [elements](#retrieve-all-elements) to keep them as they are.
-
-  ```
-  KeyPreservation::DISCARD: Converts while discarding the keys.
-  KeyPreservation::PRESERVE: Converts while preserving the original keys.
-  ```
-
-  By default, `KeyPreservation::PRESERVE` is used. `KeyPreservation::DISCARD` reaches only the keys of the collection.
-  The keys inside the elements stay as they are.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-  use TinyBlocks\Collection\KeyPreservation;
-
-  $collection = Collection::createFrom(elements: [3 => ['id' => 1], 7 => ['id' => 2]]);
-  $collection->toArray(keyPreservation: KeyPreservation::DISCARD); # [['id' => 1], ['id' => 2]]
-  ```
-
-#### Convert to JSON
-
-* `toJson`: Converts the Collection into a JSON string.
-
-  ```
-  KeyPreservation::DISCARD: Converts while discarding the keys.
-  KeyPreservation::PRESERVE: Converts while preserving the original keys.
-  ```
-
-  By default, `KeyPreservation::PRESERVE` is used. `KeyPreservation::DISCARD` reaches only the keys of the collection.
-  The keys inside the elements stay as they are.
-
-  ```php
-  <?php
-
-  declare(strict_types=1);
-
-  use TinyBlocks\Collection\Collection;
-  use TinyBlocks\Collection\KeyPreservation;
-
-  $collection = Collection::createFrom(elements: [3 => ['id' => 1], 7 => ['id' => 2]]);
-  $collection->toJson(keyPreservation: KeyPreservation::DISCARD); # [{"id":1},{"id":2}]
-  ```
+Keys are kept by default, as with `KeyPreservation::PRESERVE`, so a collection that was filtered or sorted can become a
+JSON object. Pass `KeyPreservation::DISCARD` to get a list. It reaches only the keys of the collection, not the ones
+inside the elements.
 
 ## FAQ
 
-### 01. Why is my iterator consumed after certain operations?
+### 01. When should a collection be lazy?
 
-The `Collection` class leverages [PHP's Generators](https://www.php.net/manual/en/language.generators.overview.php) to
-provide lazy evaluation, meaning elements are only generated as needed.
+Use a lazy collection when the source is too large to hold in memory, or when only the first elements are needed, since
+reading stops as soon as the answer is known. Use an eager one when the same collection is read several times, because a
+lazy one repeats all the work on each read.
 
-It cannot be reused once a generator is consumed (i.e., after you iterate over it or apply certain operations).
+### 02. Why does the second read of a lazy collection fail?
 
-This behavior is intended to optimize memory usage and performance but can sometimes lead to confusion when reusing an
-iterator after operations like `count`, `toJson`, or `toArray`.
+It was created with `createLazyFrom` from a generator, and PHP can read a generator only once. Pass a closure that
+creates the generator to `createLazyFromClosure`.
 
-Comparing is the exception. `equals`, `hashCode`, and a `contains` or `remove` that compares collections with each other
-keep in memory what they read from a generator, so its elements remain available afterwards.
+### 03. Why are elements missing when a generator uses `yield from`?
 
-### 02. How does lazy evaluation affect memory usage in Collection?
-
-Lazy evaluation, enabled by [PHP's Generators](https://www.php.net/manual/en/language.generators.overview.php), allows
-`Collection` to handle large datasets without loading all elements into memory at once.
-
-This results in significant memory savings when working with large datasets or performing complex
-chained operations.
-
-However, this also means that some operations will consume the generator, and you cannot access the elements unless you
-recreate the `Collection`. Use `createLazyFromClosure` for a source that has to be read more than once. The closure is
-invoked again on every read.
-
-### 03. Why are elements missing when my generator uses `yield from`?
-
-`yield from` keeps the keys of what it delegates to, so a generator that reads two pages yields the keys `0`, `1`, ...
-twice. An array holds one element per key, and only the last one remains.
-
-* `createFrom` and `createFromClosure` store the source in an array. Pass `iterator_to_array($generator, false)` to keep
-  every element.
-* A lazy collection keeps every element while it streams. When it is converted with `toArray` or `toJson`, use
-  `KeyPreservation::DISCARD`.
-
-### 04. What is the difference between eager and lazy evaluation?
-
-Both modes share the same execution model. Transforming operations append a stage to the pipeline at the call site
-without iterating. Terminal operations run the fused pass over all chained stages.
-
-The difference is what each mode does at creation and after the fused pass completes:
-
-* **Eager** (`createFrom*`): the source is materialized into an array at creation. The first terminal call runs the
-  fused pass and caches the result. Subsequent terminal calls reuse the cache.
-* **Lazy** (`createLazyFrom*`): the source is stored by reference. Every terminal call re-runs the entire pipeline.
-
-**Notation.** `n` = source size at the terminal call. `P` = total cost of the fused pass, equal to the sum of the
-per-element contributions of every chained stage. For a pipeline of pure per-element stages, `P` is O(n · s), where
-`s` is the number of stages. Non-linear stages (`sort`, `groupBy`) dominate `P`.
-
-#### Creation
-
-| Method                  | Eager                                                             | Lazy                                                           |
-|-------------------------|-------------------------------------------------------------------|----------------------------------------------------------------|
-| `createFrom`            | O(n) time, O(n) space. Iterates the input once and stores it.     | —                                                              |
-| `createFromEmpty`       | O(1) time, O(1) space.                                            | —                                                              |
-| `createFromClosure`     | O(n) time, O(n) space. Invokes the factory and stores the result. | —                                                              |
-| `createLazyFrom`        | —                                                                 | O(1) time, O(1) space. Stores the iterable by reference.       |
-| `createLazyFromEmpty`   | —                                                                 | O(1) time, O(1) space.                                         |
-| `createLazyFromClosure` | —                                                                 | O(1) time, O(1) space. Stores the factory without invoking it. |
-
-#### Transforming
-
-Transforming methods append a pipeline stage at the call site and execute only during the fused pass. Consecutive calls
-to `add`, to `merge`, or to `remove` share a single stage.
-
-| Method      | Call site (both modes) | Contribution to the fused pass                                                           |
-|-------------|------------------------|------------------------------------------------------------------------------------------|
-| `add`       | Amortized O(log m).    | O(m) time, O(m) space, where `m` is the number of appended elements.                     |
-| `merge`     | Amortized O(log m).    | O(m) time, O(m) space, where `m` is the number of elements in the other collection.      |
-| `remove`    | Amortized O(log m).    | O(n · r) time, O(1) space, where `r` is the number of elements to remove.                |
-| `removeAll` | O(1) time, O(1) space. | O(n) time, O(1) space.                                                                   |
-| `filter`    | O(1) time, O(1) space. | O(n · p) time, O(1) space, where `p` is the number of predicates.                        |
-| `flatten`   | O(1) time, O(1) space. | O(n + s) time, O(1) space, where `s` is the total number of nested elements.             |
-| `map`       | O(1) time, O(1) space. | O(n · t) time, O(1) space, where `t` is the number of transformations.                   |
-| `slice`     | O(1) time, O(1) space. | O(min(offset + length, n)) time, O(1) space. Short-circuits once the segment is emitted. |
-| `groupBy`   | O(1) time, O(1) space. | O(n) time, O(n) space. Buffers all groups before emitting. Breaks streaming.             |
-| `sort`      | O(1) time, O(1) space. | O(n log n) time, O(n) space. Buffers all elements before emitting. Breaks streaming.     |
-
-#### Terminal
-
-Terminal methods trigger the fused pass. Eager cells show **first call / subsequent calls** when they differ.
-Subsequent calls read the cache without re-running the pipeline.
-
-| Method         | Eager                                                                                              | Lazy                                                             |
-|----------------|----------------------------------------------------------------------------------------------------|------------------------------------------------------------------|
-| `elements`     | Amortized O(P) / O(1).                                                                             | O(P) per call. O(n) space.                                       |
-| `count`        | Amortized O(P) / O(1).                                                                             | O(P) per call. Must reach the end.                               |
-| `first`        | Amortized O(P) / O(1).                                                                             | O(P_first) per call. Short-circuits at the first element.        |
-| `last`         | Amortized O(P) / O(1).                                                                             | O(P) per call. Must reach the end.                               |
-| `getBy`        | Amortized O(P) / O(1) for a list, O(index) for any other keys.                                     | O(P_index) per call. Short-circuits at the requested position.   |
-| `isEmpty`      | Amortized O(P) / O(1).                                                                             | O(P_first) per call. Short-circuits at the first element.        |
-| `contains`     | O(P + n) / O(n). Short-circuits at the first match.                                                | O(P) per call. Short-circuits at the first match.                |
-| `findBy`       | O(P + n · p) / O(n · p), where `p` is the number of predicates. Short-circuits at the first match. | O(P + p) per emitted element. Short-circuits at the first match. |
-| `each`         | O(P + n · a) / O(n · a), where `a` is the number of actions.                                       | O(P + n · a) per call.                                           |
-| `equals`       | O(P + n) / O(n). Short-circuits at the first mismatch.                                             | O(P + n) per call. Short-circuits at the first mismatch.         |
-| `hashCode`     | O(P + n) / O(n) time, O(1) intermediate space.                                                     | O(P + n) per call.                                               |
-| `joinToString` | O(P + n) / O(n) time, O(n) space.                                                                  | O(P + n) per call.                                               |
-| `reduce`       | O(P + n) / O(n) time, O(1) intermediate space.                                                     | O(P + n) per call.                                               |
-| `toArray`      | O(P + n) / O(n) time, O(n) space.                                                                  | O(P + n) per call.                                               |
-| `toJson`       | O(P + n) / O(n) time, O(n) space.                                                                  | O(P + n) per call.                                               |
-
-Eager aggregation terminals iterate the cached array without re-running the pipeline. Lazy terminals re-run the
-pipeline on every call. Eager indexing terminals (`elements`, `count`, `first`, `last`, `isEmpty`) return in O(1) from
-the cache after the first access, and so does `getBy` when the keys are a list.
+`yield from` keeps the keys of each list it reads, so keys repeat, and an array holds only the last element of each key.
+Pass `iterator_to_array($generator, false)` to `createFrom`, or create a lazy collection and convert it with
+`KeyPreservation::DISCARD`.
 
 ## License
 
-Collection is licensed under [MIT](LICENSE).
+**Collection** is licensed under [MIT](LICENSE).
 
 ## Contributing
 

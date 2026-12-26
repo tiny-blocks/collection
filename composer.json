@@ -4,15 +4,18 @@
     "license": "MIT",
     "type": "library",
     "keywords": [
+        "php",
         "list",
-        "yield",
         "pipeline",
         "iterators",
-        "generators",
+        "type-safe",
         "collection",
+        "generators",
         "collections",
+        "open-source",
         "tiny-blocks",
-        "lazy-evaluation"
+        "lazy-evaluation",
+        "fluent-interface"
     ],
     "authors": [
         {
