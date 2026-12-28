@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal;
 
 use TinyBlocks\Collection\Internal\Operations\Bulk;
+use TinyBlocks\Collection\Internal\Operations\Collecting;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 use TinyBlocks\Collection\Internal\Operations\Repeatable;
 
@@ -54,11 +55,14 @@ final readonly class Stages
     public function materializeFrom(array $source): array
     {
         $elements = $source;
+        $last = array_key_last($this->operations);
 
-        foreach ($this->operations as $operation) {
-            $elements = is_array($elements) && $operation instanceof Bulk
-                ? $operation->applyToAll(elements: $elements)
-                : $operation->apply(elements: $elements);
+        foreach ($this->operations as $position => $operation) {
+            $elements = match (true) {
+                is_array($elements) && $operation instanceof Bulk       => $operation->applyToAll(elements: $elements),
+                $position === $last && $operation instanceof Collecting => $operation->collect(elements: $elements),
+                default                                                 => $operation->apply(elements: $elements)
+            };
         }
 
         return is_array($elements) ? $elements : iterator_to_array($elements);

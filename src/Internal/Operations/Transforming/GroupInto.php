@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
+use BackedEnum;
 use Closure;
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Operation;
+use UnitEnum;
 
 final readonly class GroupInto implements Operation
 {
@@ -22,9 +24,15 @@ final readonly class GroupInto implements Operation
     public function apply(iterable $elements): Generator
     {
         $groups = [];
+        $classifier = $this->classifier;
 
         foreach ($elements as $element) {
-            $key = ($this->classifier)($element);
+            $group = $classifier($element);
+            $key = match (true) {
+                !$group instanceof UnitEnum  => $group,
+                $group instanceof BackedEnum => $group->value,
+                default                      => $group->name
+            };
             $groups[$key][] = $element;
         }
 

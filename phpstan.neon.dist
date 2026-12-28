@@ -10,6 +10,17 @@ parameters:
         # compatibility at the parent level, but the design enforces it by convention.
         - identifier: new.static
           path: src/Collection.php
+        # The element type is covariant, so a collection of a subtype is accepted where one of the type is
+        # expected. `add` still names it, because a wrong element added to a typed subclass has to be reported.
+        # A collection is immutable, so the element type of the original never changes.
+        - identifier: generics.variance
+          path: src/Collectible.php
+        - identifier: generics.variance
+          path: src/Collection.php
+        # `map` and `groupBy` change the element type, and a stage does not carry the type that it gives.
+        - identifier: return.type
+          path: src/Collection.php
+          count: 2
         # LazyPipeline defers element production, holding its source as `iterable|Closure` until
         # iteration. The element type is only realized on materialization, so level max cannot bind
         # the template through the constructor. `new LazyPipeline(...)` then reads as `<mixed>`, which
@@ -30,9 +41,9 @@ parameters:
           path: src/Internal/Operations/Resolving/Each.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Resolving/Find.php
-        - identifier: return.type
-          path: src/Internal/Operations/Resolving/Find.php
         - identifier: argument.type
+          path: src/Internal/Operations/Resolving/Find.php
+        - identifier: callable.nonCallable
           path: src/Internal/Operations/Resolving/Find.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Resolving/Join.php
@@ -52,8 +63,6 @@ parameters:
           path: src/Internal/Operations/Transforming/Filter.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/FlatMap.php
-        - identifier: missingType.iterableValue
-          path: src/Internal/Operations/Transforming/FlatMap.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/GroupInto.php
         - identifier: offsetAccess.invalidOffset
@@ -72,39 +81,47 @@ parameters:
           path: src/Internal/Operations/Transforming/Rearrange.php
         - identifier: return.type
           path: src/Internal/Operations/Transforming/Ranking/ComparatorRanking.php
+        - identifier: argument.type
+          path: src/Internal/Operations/Transforming/Ranking/EnumRanking.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
+        - identifier: method.notFound
+          path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Operations/Transforming/Ranking/NativeRanking.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Remove.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/RemoveAll.php
-        - identifier: missingType.generics
-          path: src/Internal/Operations/Transforming/Segment.php
-        - identifier: missingType.iterableValue
-          path: src/Internal/Operations/Transforming/Segment.php
-        - identifier: offsetAccess.nonArray
-          path: src/Internal/Operations/Transforming/Segment.php
-        - identifier: generator.keyType
-          path: src/Internal/Operations/Transforming/Segment.php
         - identifier: missingType.iterableValue
           path: src/Internal/Stages.php
         - identifier: argument.type
           path: src/Internal/Stages.php
         - identifier: missingType.iterableValue
-          path: src/Internal/EagerPipeline.php
-        - identifier: missingType.iterableValue
+          path: src/Internal/Serialization.php
+        - identifier: offsetAccess.invalidOffset
           path: src/Internal/Serialization.php
         - identifier: missingType.iterableValue
           path: src/Internal/Replaying/GeneratorBuffer.php
         - identifier: missingType.iterableValue
-          path: src/Internal/Replaying/ReplayableGenerator.php
-        - identifier: missingType.generics
-          path: src/Internal/Replaying/BufferedElements.php
+          path: src/Internal/Replaying/SinglePass.php
         # The comparison works on elements of any type. ObjectKind proves at runtime that a method or an
         # interface is there, which the analyzer cannot follow from the enum case back to the object.
         # Suppressed by identifier per file.
         - identifier: missingType.iterableValue
           path: src/Internal/Comparing/Sequence.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/Comparables.php
+        - identifier: argument.type
+          path: src/Internal/Comparing/Comparables.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/DeclaredType.php
+        - identifier: argument.type
+          path: src/Internal/Comparing/DeclaredType.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/ReferenceState.php
+        - identifier: missingType.iterableValue
+          path: src/Internal/Comparing/ScalarProperties.php
         - identifier: missingType.iterableValue
           path: src/Internal/Comparing/ComparedPairs.php
         - identifier: offsetAccess.nonOffsetAccessible
@@ -139,8 +156,6 @@ parameters:
           path: src/Internal/Comparing/Sought/AnySought.php
         - identifier: method.nonObject
           path: src/Internal/Comparing/Sought/AnySought.php
-        - identifier: missingType.iterableValue
-          path: src/Internal/Comparing/Sought/SoughtState.php
         - identifier: method.notFound
           path: src/Internal/Comparing/Sought/SoughtEquatable.php
         # Test files: PHPDoc is prohibited on concrete classes. Mixed types originate
@@ -156,8 +171,6 @@ parameters:
           path: tests/EagerCollectionTest.php
         - identifier: property.nonObject
           path: tests/LazyCollectionTest.php
-        - identifier: argument.type
-          path: tests/LazyCollectionTest.php
         - identifier: missingType.generics
           path: tests/Models/Products.php
         - identifier: missingType.iterableValue
@@ -172,22 +185,21 @@ parameters:
         # callbacks are narrower than what a collection of mixed promises. Suppressed by identifier.
         - identifier: missingType.iterableValue
           paths:
+            - tests/CollectionConversionTest.php
             - tests/CollectionEqualityTest.php
             - tests/CollectionHashTest.php
             - tests/CollectionPositionTest.php
+            - tests/CollectionPredicateTest.php
             - tests/CollectionRepetitionTest.php
             - tests/CollectionSerializationTest.php
             - tests/CollectionSortingTest.php
         - identifier: missingType.generics
           paths:
+            - tests/CollectionConversionTest.php
             - tests/CollectionPositionTest.php
             - tests/CollectionRepetitionTest.php
         - identifier: argument.type
-          paths:
-            - tests/CollectionEqualityTest.php
-            - tests/CollectionGeneratorTest.php
-            - tests/CollectionPositionTest.php
-            - tests/CollectionSortingTest.php
+          path: tests/CollectionGeneratorTest.php
         - identifier: property.nonObject
           path: tests/CollectionEqualityTest.php
         - identifier: method.nonObject

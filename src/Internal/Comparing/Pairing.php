@@ -29,4 +29,23 @@ final readonly class Pairing
 
         return !$cursor->valid();
     }
+
+    public function isCompleteInMemory(array $left, array $right): bool
+    {
+        if (count($left) !== count($right)) {
+            return false;
+        }
+
+        $counterparts = array_values($right);
+
+        foreach (array_values($left) as $position => $element) {
+            $counterpart = $counterparts[$position];
+
+            if ($element !== $counterpart && !($this->equality)($element, $counterpart)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

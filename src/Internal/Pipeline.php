@@ -36,7 +36,7 @@ interface Pipeline
      * @param TDefault $defaultValueIfNotFound Value returned when empty.
      * @return TValue|TDefault The last element or the default.
      */
-    public function last(mixed $defaultValueIfNotFound = null): mixed;
+    public function last(mixed $defaultValueIfNotFound): mixed;
 
     /**
      * Adds a new operation stage to the pipeline.
@@ -74,7 +74,7 @@ interface Pipeline
      * @param TDefault $defaultValueIfNotFound Value returned when empty.
      * @return TValue|TDefault The first element or the default.
      */
-    public function first(mixed $defaultValueIfNotFound = null): mixed;
+    public function first(mixed $defaultValueIfNotFound): mixed;
 
     /**
      * Returns the element at the given zero-based position, whatever its key.
@@ -88,7 +88,7 @@ interface Pipeline
      * @param TDefault $defaultValueIfNotFound Value returned when the index is out of bounds.
      * @return TValue|TDefault The element at the index or the default.
      */
-    public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed;
+    public function getBy(int $index, mixed $defaultValueIfNotFound): mixed;
 
     /**
      * Determines whether the pipeline has no elements.
@@ -118,7 +118,7 @@ interface Pipeline
      * Eager: amortized O(P) on first terminal call. O(1) on subsequent calls (the cached array itself).
      * Lazy: O(P) per iteration. O(1) intermediate space.
      *
-     * @return iterable<int|string, TValue> The cached array when eager, a generator when lazy.
+     * @return array<int|string, TValue>|Generator<int|string, TValue> The array when eager, a generator when lazy.
      */
-    public function elements(): iterable;
+    public function elements(): array|Generator;
 }

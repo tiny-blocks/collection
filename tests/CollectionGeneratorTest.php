@@ -4,15 +4,29 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Collection;
 
-use Error;
 use Generator;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Test\TinyBlocks\Collection\Models\Basket;
+use Test\TinyBlocks\Collection\Models\Labels;
 use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\Exceptions\GeneratorAlreadyRead;
 
 final class CollectionGeneratorTest extends TestCase
 {
+    public function testCountWhenGeneratorIsEmptyThenItCanBeRepeated(): void
+    {
+        /** @Given a lazy collection over a generator without elements */
+        $collection = Collection::createLazyFrom(elements: (static fn(): Generator => yield from [])());
+
+        /** @When invoked twice */
+        $first = $collection->count();
+        $second = $collection->count();
+
+        /** @Then there are none in both reads */
+        self::assertSame([0, 0], [$first, $second]);
+    }
+
     public function testCountWhenGeneratorWasOnlyCountedThenItIsConsumed(): void
     {
         /** @Given a collection that was compared before */
@@ -24,11 +38,31 @@ final class CollectionGeneratorTest extends TestCase
         /** @And whose elements were counted, which does not keep them */
         $collection->count();
 
-        /** @Then an error indicates that the generator was already read */
-        $this->expectException(Error::class);
+        /** @Then an exception indicates that the generator was already read */
+        $this->expectException(GeneratorAlreadyRead::class);
 
         /** @When counting again */
         $collection->count();
+    }
+
+    public function testElementsWhenOnlyTheFirstWasReadThenNoneIsMissing(): void
+    {
+        /** @Given a lazy collection over a generator */
+        $collection = Collection::createLazyFrom(
+            elements: (static fn(): Generator => yield from ['a' => 1, 'b' => 2])()
+        );
+
+        /** @And that was asked twice for no more than its first element */
+        $first = [$collection->isEmpty(), $collection->first()];
+
+        /** @When reading the elements */
+        $actual = $collection->elements();
+
+        /** @Then they are all there, under their keys */
+        self::assertSame(['a' => 1, 'b' => 2], $actual);
+
+        /** @And the earlier answers came from the first one */
+        self::assertSame([false, 1], $first);
     }
 
     public function testHashCodeWhenSourceIsAGeneratorThenElementsRemain(): void
@@ -49,6 +83,54 @@ final class CollectionGeneratorTest extends TestCase
 
         /** @And the hash is the same as before */
         self::assertSame($hash, $collection->hashCode());
+    }
+
+    public function testGetByWhenPositionIsNegativeThenGeneratorIsNotRead(): void
+    {
+        /** @Given a lazy collection over a generator */
+        $collection = Collection::createLazyFrom(elements: (static fn(): Generator => yield from [1, 2])());
+
+        /** @And that was asked for a position that cannot exist */
+        $missing = $collection->getBy(index: -1, defaultValueIfNotFound: 'none');
+
+        /** @When counting the elements */
+        $actual = $collection->count();
+
+        /** @Then they are all there */
+        self::assertSame(2, $actual);
+
+        /** @And the default was the answer */
+        self::assertSame('none', $missing);
+    }
+
+    public function testIterationWhenItIsNestedThenGeneratorWasAlreadyRead(): void
+    {
+        /** @Given a lazy collection over a generator */
+        $collection = Collection::createLazyFrom(elements: (static fn(): Generator => yield from [1, 2, 3])());
+
+        /** @Then an exception indicates that the inner loop took the elements of the outer one */
+        $this->expectException(GeneratorAlreadyRead::class);
+
+        /** @When a loop reads the collection inside another one */
+        $collection->each(actions: static fn(mixed $element): int => $collection->count());
+    }
+
+    public function testElementsWhenCallerSkippedTheHeaderThenTheOthersAreRead(): void
+    {
+        /** @Given a generator whose first element is a header */
+        $rows = (static fn(): Generator => yield from ['header', 'first', 'second'])();
+
+        /** @And whose header was skipped by the caller */
+        $rows->next();
+
+        /** @And a lazy collection over what is left */
+        $collection = Collection::createLazyFrom(elements: $rows)->filter();
+
+        /** @When reading the elements */
+        $actual = $collection->elements();
+
+        /** @Then the header is not one of them */
+        self::assertSame([1 => 'first', 2 => 'second'], $actual);
     }
 
     public function testHashCodeWhenGeneratorIsEmptyThenCollectionRemainsUsable(): void
@@ -84,6 +166,22 @@ final class CollectionGeneratorTest extends TestCase
         self::assertSame(2, $element->count());
     }
 
+    public function testElementsWhenSearchStoppedEarlyThenGeneratorWasAlreadyRead(): void
+    {
+        /** @Given a lazy collection over a generator */
+        $collection = Collection::createLazyFrom(elements: (static fn(): Generator => yield from [1, 2, 3, 4])());
+
+        /** @And a search that stopped at the third element */
+        $collection->contains(element: 3);
+
+        /** @Then an exception indicates that the first elements are gone */
+        $this->expectException(GeneratorAlreadyRead::class);
+        $this->expectExceptionMessage('A generator can be read only once.');
+
+        /** @When reading the elements */
+        $collection->elements();
+    }
+
     public function testEqualsWhenValueObjectHoldsAGeneratorThenItRemainsAvailable(): void
     {
         /** @Given a value object that holds a lazy collection over a generator */
@@ -104,6 +202,36 @@ final class CollectionGeneratorTest extends TestCase
         self::assertSame(2, $basket->contents->count());
     }
 
+    public function testElementsWhenCallerReadTheWholeGeneratorThenItWasAlreadyRead(): void
+    {
+        /** @Given a generator */
+        $numbers = (static fn(): Generator => yield from [1, 2])();
+
+        /** @And whose elements were read by the caller */
+        iterator_to_array($numbers);
+
+        /** @Then an exception indicates that nothing is left to read */
+        $this->expectException(GeneratorAlreadyRead::class);
+
+        /** @When reading them through a lazy collection */
+        Collection::createLazyFrom(elements: $numbers)->elements();
+    }
+
+    public function testHashCodeWhenCallerReadTheWholeGeneratorThenItWasAlreadyRead(): void
+    {
+        /** @Given a generator */
+        $numbers = (static fn(): Generator => yield from [1, 2])();
+
+        /** @And whose elements were read by the caller */
+        iterator_to_array($numbers);
+
+        /** @Then an exception indicates that nothing is left to read */
+        $this->expectException(GeneratorAlreadyRead::class);
+
+        /** @When hashing a lazy collection over it */
+        Collection::createLazyFrom(elements: $numbers)->hashCode();
+    }
+
     public function testHashCodeWhenAnotherCollectionReadsTheGeneratorThenBothRemain(): void
     {
         /** @Given a lazy collection over a generator */
@@ -122,6 +250,27 @@ final class CollectionGeneratorTest extends TestCase
 
         /** @Then no element is missing */
         self::assertSame([2, 3], $actual);
+    }
+
+    public function testEqualsWhenElementComparesItsOwnGeneratorThenItRemainsAvailable(): void
+    {
+        /** @Given an element that reads its generator to compare itself */
+        $labels = Labels::createLazyFrom(elements: (static fn(): Generator => yield from ['fragile', 'heavy'])());
+
+        /** @And a collection holding it */
+        $collection = Collection::createFrom(elements: [$labels]);
+
+        /** @And another one with an equal element */
+        $other = Collection::createFrom(elements: [Labels::createFrom(elements: ['FRAGILE', 'HEAVY'])]);
+
+        /** @When comparing them twice */
+        $actual = [$collection->equals(other: $other), $collection->equals(other: $other)];
+
+        /** @Then both comparisons find them equal */
+        self::assertSame([true, true], $actual);
+
+        /** @And the element can still be read */
+        self::assertSame(['fragile', 'heavy'], $labels->elements());
     }
 
     public function testEqualsWhenOnlyTheFirstElementWasReadThenEveryElementIsCompared(): void
@@ -147,11 +296,52 @@ final class CollectionGeneratorTest extends TestCase
         /** @And whose elements were already consumed */
         $collection->count();
 
-        /** @Then an error indicates it */
-        $this->expectException(Error::class);
+        /** @Then an exception indicates it */
+        $this->expectException(GeneratorAlreadyRead::class);
 
         /** @When hashing the collection */
         $collection->hashCode();
+    }
+
+    public function testIterationWhenCollectionIsHashedMeanwhileThenEveryElementIsRead(): void
+    {
+        /** @Given the elements read by a loop, by key */
+        $read = [];
+
+        /** @And a lazy collection over a generator */
+        $collection = Collection::createLazyFrom(
+            elements: (static fn(): Generator => yield from ['a' => 1, 'b' => 2, 'c' => 3])()
+        );
+
+        /** @When hashing the collection inside the loop */
+        foreach ($collection as $key => $element) {
+            $read[$key] = [...($read[$key] ?? []), $element];
+            $collection->hashCode();
+        }
+
+        /** @Then the loop reaches every element once */
+        self::assertSame(['a' => [1], 'b' => [2], 'c' => [3]], $read);
+    }
+
+    public function testCountWhenGeneratorFailedAtItsFirstElementThenFailureIsNotHidden(): void
+    {
+        /** @Given a lazy collection over a generator that fails before the first element */
+        $collection = Collection::createLazyFrom(elements: (static function (): Generator {
+            yield throw new RuntimeException(message: 'connection lost');
+        })());
+
+        try {
+            /** @And whose first read fails */
+            $collection->isEmpty();
+        } catch (RuntimeException $failure) {
+            self::assertSame('connection lost', $failure->getMessage());
+        }
+
+        /** @Then the collection does not pretend to be empty */
+        $this->expectExceptionMessage('Cannot get return value of a generator that hasn\'t returned');
+
+        /** @When counting the elements */
+        $collection->count();
     }
 
     public function testCountWhenGeneratorFailedDuringAComparisonThenFailureIsNotHidden(): void

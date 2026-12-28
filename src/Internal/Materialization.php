@@ -20,7 +20,7 @@ final class Materialization
      * @param array<int|string, TValue> $source
      * @param list<Operation<int|string, mixed>> $stages
      */
-    private function __construct(private readonly array $source, private readonly array $stages)
+    private function __construct(private array $source, private array $stages)
     {
     }
 
@@ -43,6 +43,8 @@ final class Materialization
             /** @var array<int|string, TValue> $resolved */
             $resolved = Stages::of(operations: $this->stages)->materializeFrom(source: $this->source);
             $this->cache = $resolved;
+            $this->source = [];
+            $this->stages = [];
         }
 
         return $this->cache;
@@ -60,5 +62,12 @@ final class Materialization
                 stages: Stages::of(operations: $this->stages)->followedBy(operation: $operation)->operations
             )
             : new Materialization(source: $this->cache, stages: [$operation]);
+    }
+
+    public function __serialize(): array
+    {
+        $this->elements();
+
+        return get_mangled_object_vars($this);
     }
 }

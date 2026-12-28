@@ -6,15 +6,15 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Closure;
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Operations\Collecting;
 
-final readonly class RemoveAll implements Operation
+final readonly class RemoveAll implements Collecting
 {
     private function __construct(private ?Closure $predicate)
     {
     }
 
-    public static function matching(?Closure $predicate = null): RemoveAll
+    public static function matching(?Closure $predicate): RemoveAll
     {
         return new RemoveAll(predicate: $predicate);
     }
@@ -28,5 +28,20 @@ final readonly class RemoveAll implements Operation
 
             yield $key => $value;
         }
+    }
+
+    public function collect(iterable $elements): array
+    {
+        $collected = [];
+
+        foreach ($elements as $key => $value) {
+            if (is_null($this->predicate) || ($this->predicate)($value)) {
+                continue;
+            }
+
+            $collected[$key] = $value;
+        }
+
+        return $collected;
     }
 }

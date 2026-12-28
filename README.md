@@ -22,11 +22,13 @@
         - [map](#map)
         - [flatten](#flatten)
         - [groupBy](#groupby)
+        - [discardingKeys](#discardingkeys)
     + [Reading](#reading)
         - [count and isEmpty](#count-and-isempty)
         - [first and last](#first-and-last)
         - [getBy](#getby)
         - [findBy](#findby)
+        - [hasAny and hasOnly](#hasany-and-hasonly)
         - [elements](#elements)
         - [each](#each)
     + [Aggregating](#aggregating)
@@ -105,11 +107,13 @@ Collection::createFromEmpty()->add('pear')->count();        # 1
 The source is only referenced. Each read runs the operations again and holds one element at a time in memory. Use it for
 data that is too large to hold, or when only the first elements matter.
 
-| Method                            | Source                                                    |
-|-----------------------------------|-----------------------------------------------------------|
-| `createLazyFrom(elements:)`       | Any iterable. A generator can be read only once.          |
-| `createLazyFromEmpty()`           | No elements.                                              |
-| `createLazyFromClosure(factory:)` | A closure that returns an iterable, called on every read. |
+| Method                            | Source                                                                             |
+|-----------------------------------|------------------------------------------------------------------------------------|
+| `createLazyFrom(elements:)`       | Any iterable. A generator, or the rows of a `PDOStatement`, can be read only once. |
+| `createLazyFromEmpty()`           | No elements.                                                                       |
+| `createLazyFromClosure(factory:)` | A closure that returns an iterable, called on every read.                          |
+
+Raises `TinyBlocks\Collection\Exceptions\GeneratorAlreadyRead` when a generator is read a second time.
 
 ```php
 <?php
@@ -146,6 +150,9 @@ final readonly class Invoice
     }
 }
 
+/**
+ * @extends Collection<Invoice>
+ */
 final class Invoices extends Collection
 {
     public function totalInCents(): int
@@ -167,6 +174,9 @@ $invoices->totalInCents(); # 30000
 
 The class of the elements is not checked, so `createFrom` accepts any element. Operations return the same type, so `map`
 on `Invoices` gives an `Invoices` with whatever the closure returned.
+
+Give the subclass methods only. Every operation returns a new collection, so a property of the subclass is not kept, and
+a constructor of its own is not supported.
 
 ### Writing
 
@@ -230,12 +240,12 @@ Without a predicate, it drops the falsy values: `null`, `false`, `0`, `''`, `'0'
 
 Orders the elements. Equal elements keep their order.
 
-| `Order`            | Sorts by                                            |
-|--------------------|-----------------------------------------------------|
-| `ASCENDING_KEY`    | Key. It is the default, and ignores the comparator. |
-| `DESCENDING_KEY`   | Key, from the last one. Ignores the comparator.     |
-| `ASCENDING_VALUE`  | Value, through the comparator when there is one.    |
-| `DESCENDING_VALUE` | The same, from the greatest one.                    |
+| `Order`            | Sorts by                                                                              |
+|--------------------|---------------------------------------------------------------------------------------|
+| `ASCENDING_KEY`    | Key. It is the default, and ignores the comparator.                                   |
+| `DESCENDING_KEY`   | Key, from the last one. Ignores the comparator.                                       |
+| `ASCENDING_VALUE`  | The comparator, or else the value of an enum, the `compareTo` of an object, or `<=>`. |
+| `DESCENDING_VALUE` | The same, from the greatest one.                                                      |
 
 ```php
 $words = Collection::createFrom(elements: ['pear', 'fig', 'banana']);
@@ -302,6 +312,17 @@ $words->groupBy(classifier: static fn(string $word): string => $word[0])->toArra
 # ['f' => ['fig'], 'p' => ['pear', 'plum']]
 ```
 
+#### discardingKeys
+
+Numbers the elements from zero, so a collection inside an event or a response is written as a JSON list after it was
+filtered, sorted, or had elements removed.
+
+```php
+$prices = Collection::createFrom(elements: [5, 20, 30])->filter(static fn(int $price): bool => $price > 10);
+json_encode(['prices' => $prices]);                   # {"prices":{"1":20,"2":30}}
+json_encode(['prices' => $prices->discardingKeys()]); # {"prices":[20,30]}
+```
+
 ### Reading
 
 A read runs the pending operations. A collection can also be read with `foreach`.
@@ -344,6 +365,17 @@ the element. In [filter](#filter), all of them must hold, and they also receive 
 ```php
 $prices = Collection::createFrom(elements: ['pear' => 30, 'fig' => 80]);
 $prices->findBy(static fn(int $price): bool => $price > 40); # 80
+```
+
+#### hasAny and hasOnly
+
+Tell whether one element, or every element, satisfies the predicate, which receives only the element. In an empty
+collection `hasAny` is `false` and `hasOnly` is `true`.
+
+```php
+$prices = Collection::createFrom(elements: ['pear' => 30, 'fig' => 80]);
+$prices->hasAny(predicate: static fn(int $price): bool => $price > 40);  # true
+$prices->hasOnly(predicate: static fn(int $price): bool => $price > 40); # false
 ```
 
 #### elements
@@ -532,7 +564,8 @@ Choose eager by default. Choose lazy for a source that is too large to hold in m
 ### 02. Why does the second read of a lazy collection fail?
 
 It was created with `createLazyFrom` from a generator, and PHP can read a generator only once. Pass a closure that
-creates the generator to `createLazyFromClosure`.
+creates the generator to `createLazyFromClosure`. A `PDOStatement` does not fail. It gives only the rows that are left,
+even after `isEmpty` or `first`, so pass a closure that runs the query.
 
 ### 03. Why are elements missing when a generator uses `yield from`?
 

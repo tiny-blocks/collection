@@ -14,8 +14,15 @@ final class Find
 
     public static function firstMatch(iterable $elements, array $predicates): mixed
     {
+        $isSought = count($predicates) === 1
+            ? array_first($predicates)
+            : static fn(mixed $element): bool => array_any(
+                $predicates,
+                static fn(Closure $predicate): mixed => $predicate($element)
+            );
+
         foreach ($elements as $element) {
-            if (array_any($predicates, static fn(Closure $predicate): bool => $predicate($element))) {
+            if ($isSought($element)) {
                 return $element;
             }
         }

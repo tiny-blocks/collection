@@ -8,7 +8,9 @@ use Closure;
 use Countable;
 use IteratorAggregate;
 use TinyBlocks\Collection\Exceptions\NegativeSliceOffset;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\IterableMappable;
+use UnitEnum;
 
 /**
  * Immutable, type-safe collection contract with a fluent API.
@@ -36,8 +38,8 @@ use TinyBlocks\Mapper\IterableMappable;
  * Any stage placed after them in the same pipeline cannot stream and will see the full buffered set.
  * Place these stages last whenever possible.
  *
- * @template TValue
- * @extends IteratorAggregate<int, TValue>
+ * @template-covariant TValue
+ * @extends IteratorAggregate<array-key, TValue>
  */
 interface Collectible extends Countable, IteratorAggregate, IterableMappable
 {
@@ -53,8 +55,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * O(n) time, O(n) space. Iterates the input once and stores all elements.
      *
-     * @param iterable<TValue> $elements The elements to populate the collection with.
-     * @return static A new collection containing the given elements.
+     * @template TElement of TValue
+     * @param iterable<TElement> $elements The elements to populate the collection with.
+     * @return static<TElement> A new collection containing the given elements.
      */
     public static function createFrom(iterable $elements): static;
 
@@ -63,13 +66,18 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * Elements are processed on-demand through generators, consuming memory only as each element is yielded.
      *
-     * A generator can be read only once, so the first terminal call consumes it. Comparing the collection, or
-     * hashing it, keeps in memory what was read from the generator, and the elements remain available.
+     * A generator can be read only once, so a terminal call that goes past its first element consumes it, and the
+     * next one raises `GeneratorAlreadyRead`. Comparing the collection, or hashing it, keeps in memory what
+     * was read from the generator, and the elements remain available.
+     *
+     * A `PDOStatement` does not fail when it is read again. It gives only the rows that are left, even after
+     * `isEmpty` or `first`. Use {@see Collectible::createLazyFromClosure()} with a closure that runs the query.
      *
      * O(1) time, O(1) space. Stores a reference to the iterable without iterating.
      *
-     * @param iterable<TValue> $elements The elements to populate the collection with.
-     * @return static A new collection containing the given elements.
+     * @template TElement of TValue
+     * @param iterable<TElement> $elements The elements to populate the collection with.
+     * @return static<TElement> A new collection containing the given elements.
      */
     public static function createLazyFrom(iterable $elements): static;
 
@@ -91,8 +99,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * O(n) time, O(n) space. Invokes the closure and stores all yielded elements.
      *
-     * @param Closure(): iterable<TValue> $factory A closure returning an iterable of elements.
-     * @return static A new collection backed by the materialized closure result.
+     * @template TElement of TValue
+     * @param Closure(): iterable<TElement> $factory A closure returning an iterable of elements.
+     * @return static<TElement> A new collection backed by the materialized closure result.
      */
     public static function createFromClosure(Closure $factory): static;
 
@@ -113,8 +122,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * O(1) time, O(1) space. Stores the closure without invoking it.
      *
-     * @param Closure(): iterable<TValue> $factory A closure returning an iterable of elements.
-     * @return static A new collection backed by the given factory.
+     * @template TElement of TValue
+     * @param Closure(): iterable<TElement> $factory A closure returning an iterable of elements.
+     * @return static<TElement> A new collection backed by the given factory.
      */
     public static function createLazyFromClosure(Closure $factory): static;
 
@@ -139,8 +149,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n * t) time, O(1) space (t = number of transformations).
      *
-     * @param Closure(TValue, array-key): mixed ...$transformations Functions applied to each element.
-     * @return static A new collection with the transformed elements.
+     * @template TMapped
+     * @param Closure(TValue, array-key): TMapped ...$transformations Functions applied to each element.
+     * @return static<TMapped> A new collection with the transformed elements.
      */
     public function map(Closure ...$transformations): static;
 
@@ -173,8 +184,15 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Returns a new collection sorted by the given order and optional comparator.
      *
-     * Without a comparator, the spaceship operator is used. Elements keep their keys, and equal elements keep their
-     * order.
+     * Without a comparator, the first rule that applies to all the elements orders them:
+     *
+     *  - Scalars, `null`, and dates by the spaceship operator.
+     *  - The cases of one backed enum by their values.
+     *  - Objects by their public `compareTo`, when it returns an integer and each of them accepts all the others. An
+     *    exception that it raises is not caught.
+     *  - Anything else by the spaceship operator, which compares the properties in the order they are declared.
+     *
+     * Elements keep their keys, and equal elements keep their order.
      *
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n log n) time, O(n) space. Buffers all elements before emitting any output.
@@ -234,8 +252,9 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * eager and lazy modes.
      * Pass contribution: O(m) time, O(m) space (m = number of elements in `other`).
      *
-     * @param Collectible<TValue> $other The collection to merge with.
-     * @return static A new collection containing elements from both collections.
+     * @template TOther
+     * @param Collectible<TOther> $other The collection to merge with.
+     * @return static<TValue|TOther> A new collection containing elements from both collections.
      */
     public function merge(Collectible $other): static;
 
@@ -265,7 +284,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *        Short-circuits at the first mismatch. O(n) cached space.
      * Lazy: O(P + n) per call. Short-circuits at the first mismatch. O(1) intermediate space.
      *
-     * @param Collectible<TValue> $other The collection to compare against.
+     * @param Collectible<mixed> $other The collection to compare against.
      * @return bool True if both collections are element-wise equal.
      */
     public function equals(Collectible $other): bool;
@@ -322,7 +341,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * eager and lazy modes.
      * Pass contribution: O(n * r) time, O(1) space (r = number of elements to remove).
      *
-     * @param TValue $element The element to remove.
+     * @param mixed $element The element to remove.
      * @return static A new collection without the specified element.
      */
     public function remove(mixed $element): static;
@@ -344,16 +363,18 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * @param KeyPreservation $keyPreservation The option to preserve or discard array keys.
      * @return string The resulting JSON string.
+     * @throws UnmappableSource If an element cannot be written in JSON.
      */
     public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string;
 
     /**
      * Flattens nested iterables by exactly one level. Non-iterable elements are yielded as-is.
+     * The keys are renumbered from zero.
      *
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n + s) time, O(1) space (s = total nested elements across all iterables).
      *
-     * @return static A new collection with elements flattened by one level.
+     * @return static<mixed> A new collection with elements flattened by one level.
      */
     public function flatten(): static;
 
@@ -361,13 +382,13 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Groups elements by a key derived from each element.
      *
      * The classifier receives each element and must return the group key. The resulting collection
-     * contains key-to-element-list pairs.
+     * contains key-to-element-list pairs. An enum case groups by its value, or by its name when it has no value.
      *
      * Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes.
      * Pass contribution: O(n) time, O(n) space. Buffers all groups before emitting. Breaks streaming.
      *
-     * @param Closure(TValue): array-key $classifier Maps each element to its group key.
-     * @return static A new collection of grouped elements.
+     * @param Closure(TValue): (array-key|UnitEnum) $classifier Maps each element to its group key.
+     * @return static<list<TValue>> A new collection of grouped elements.
      */
     public function groupBy(Closure $classifier): static;
 
@@ -426,7 +447,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      * Lazy: O(P) per call. The search is interleaved with the pass and short-circuits when found.
      *       O(1) intermediate space.
      *
-     * @param TValue $element The element to search for.
+     * @param mixed $element The element to search for.
      * @return bool True if the element exists, false otherwise.
      */
     public function contains(mixed $element): bool;

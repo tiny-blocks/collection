@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
+use TinyBlocks\Collection\Internal\Operations\Collecting;
 use TinyBlocks\Collection\Internal\Operations\Operands;
 use TinyBlocks\Collection\Internal\Operations\Repeatable;
 
-final readonly class Merge implements Repeatable
+final readonly class Merge implements Collecting, Repeatable
 {
     private function __construct(private Operands $others)
     {
@@ -26,6 +27,19 @@ final readonly class Merge implements Repeatable
                 yield $value;
             }
         }
+    }
+
+    public function collect(iterable $elements): array
+    {
+        $collected = iterator_to_array($elements, false);
+
+        foreach ($this->others->values() as $source) {
+            foreach ($source as $value) {
+                $collected[] = $value;
+            }
+        }
+
+        return $collected;
     }
 
     public function operands(): Operands

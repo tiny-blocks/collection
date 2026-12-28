@@ -5,14 +5,9 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Comparing;
 
 use ReflectionMethod;
-use ReflectionNamedType;
-use ReflectionType;
-use ReflectionUnionType;
 
 final readonly class OwnMethod
 {
-    private const array ACCEPTING_TYPES = ['self', 'mixed', 'object'];
-
     private function __construct(private ?ReflectionMethod $method)
     {
     }
@@ -30,16 +25,10 @@ final readonly class OwnMethod
             return false;
         }
 
-        $declared = $this->method->getParameters()[0]->getType();
-        $accepted = $declared instanceof ReflectionUnionType ? $declared->getTypes() : [$declared];
-
-        return array_any(
-            $accepted,
-            static fn(?ReflectionType $type): bool => is_null($type) || (
-                $type instanceof ReflectionNamedType
-                && (in_array($type->getName(), self::ACCEPTING_TYPES, true) || is_a($subject, $type->getName()))
-            )
-        );
+        return DeclaredType::from(
+            type: $this->method->getParameters()[0]->getType(),
+            owner: $this->method->class
+        )->admits(subject: $subject);
     }
 
     public function isDeclaredBy(string $class): bool
@@ -50,5 +39,13 @@ final readonly class OwnMethod
     public function acceptsNothing(): bool
     {
         return $this->method?->getNumberOfRequiredParameters() === 0;
+    }
+
+    public function returnsInteger(): bool
+    {
+        return !is_null($this->method) && DeclaredType::from(
+            type: $this->method->getReturnType(),
+            owner: $this->method->class
+        )->isIntegerOrAny();
     }
 }

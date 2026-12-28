@@ -47,7 +47,7 @@ final readonly class LazyPipeline implements Pipeline
         return new LazyPipeline(source: $factory, stages: []);
     }
 
-    public function last(mixed $defaultValueIfNotFound = null): mixed
+    public function last(mixed $defaultValueIfNotFound): mixed
     {
         $last = $defaultValueIfNotFound;
 
@@ -71,7 +71,7 @@ final readonly class LazyPipeline implements Pipeline
         return iterator_count($this->process());
     }
 
-    public function first(mixed $defaultValueIfNotFound = null): mixed
+    public function first(mixed $defaultValueIfNotFound): mixed
     {
         foreach ($this->process() as $element) {
             return $element;
@@ -80,8 +80,12 @@ final readonly class LazyPipeline implements Pipeline
         return $defaultValueIfNotFound;
     }
 
-    public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed
+    public function getBy(int $index, mixed $defaultValueIfNotFound): mixed
     {
+        if ($index < 0) {
+            return $defaultValueIfNotFound;
+        }
+
         $position = 0;
 
         foreach ($this->process() as $element) {
