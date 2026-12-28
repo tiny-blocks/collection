@@ -18,7 +18,7 @@ final class GeneratorBuffer
 
     public static function over(Generator $generator): GeneratorBuffer
     {
-        return new GeneratorBuffer(generator: (static fn(): Generator => yield from $generator)());
+        return new GeneratorBuffer(generator: $generator);
     }
 
     public function keyAt(int $position): mixed
@@ -50,5 +50,10 @@ final class GeneratorBuffer
     public function valueAt(int $position): mixed
     {
         return $this->values[$position];
+    }
+
+    public function elements(int $start): BufferedElements
+    {
+        return new BufferedElements(start: $start, buffer: $this);
     }
 }

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Operations\Collecting;
 
-final readonly class FlatMap implements Operation
+final readonly class FlatMap implements Collecting
 {
     public static function oneLevel(): FlatMap
     {
@@ -17,14 +17,22 @@ final readonly class FlatMap implements Operation
     public function apply(iterable $elements): Generator
     {
         foreach ($elements as $element) {
-            foreach ($this->expand(element: $element) as $nested) {
+            foreach ((is_iterable($element) ? $element : [$element]) as $nested) {
                 yield $nested;
             }
         }
     }
 
-    private function expand(mixed $element): iterable
+    public function collect(iterable $elements): array
     {
-        return is_iterable($element) ? $element : [$element];
+        $collected = [];
+
+        foreach ($elements as $element) {
+            foreach ((is_iterable($element) ? $element : [$element]) as $nested) {
+                $collected[] = $nested;
+            }
+        }
+
+        return $collected;
     }
 }

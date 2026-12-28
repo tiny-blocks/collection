@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection;
 
 use Closure;
+use JsonSerializable;
 use TinyBlocks\Collection\Internal\Comparing\Comparison;
 use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\EagerPipeline;
@@ -16,6 +17,7 @@ use TinyBlocks\Collection\Internal\Operations\Resolving\Find;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Join;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Reduce;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Add;
+use TinyBlocks\Collection\Internal\Operations\Transforming\DiscardKeys;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Filter;
 use TinyBlocks\Collection\Internal\Operations\Transforming\FlatMap;
 use TinyBlocks\Collection\Internal\Operations\Transforming\GroupInto;
@@ -27,16 +29,18 @@ use TinyBlocks\Collection\Internal\Operations\Transforming\RemoveAll;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Segment;
 use TinyBlocks\Collection\Internal\Pipeline;
 use TinyBlocks\Collection\Internal\Serialization;
-use TinyBlocks\Mapper\Mapper;
 use Traversable;
 
 /**
  * Default Collectible implementation backed by an eager or lazy evaluation pipeline.
  *
- * @template TValue
+ * <p>A subclass gives methods to a list of elements. Give it methods only. Every operation returns a new
+ * collection, so a property of the subclass is not kept, and a constructor of its own is not supported.</p>
+ *
+ * @template-covariant TValue
  * @implements Collectible<TValue>
  */
-class Collection implements Collectible
+class Collection implements Collectible, JsonSerializable
 {
     /**
      * @param Pipeline<TValue> $pipeline
@@ -130,7 +134,7 @@ class Collection implements Collectible
     public function equals(Collectible $other): bool
     {
         return $this === $other || Sequence::of(elements: $this->pipeline->elements())->matches(
-            other: $other,
+            other: $other instanceof Collection ? $other->pipeline->elements() : $other,
             equality: static fn(mixed $left, mixed $right): bool => is_object($left)
                 && is_object($right)
                 && new Comparison()->areObjectsEqual(left: $left, right: $right)
@@ -147,6 +151,28 @@ class Collection implements Collectible
         return Find::firstMatch(elements: $this->pipeline->elements(), predicates: $predicates);
     }
 
+    /**
+     * Tells whether at least one element satisfies the predicate.
+     *
+     * <p>An empty collection has none, so the answer is <code>false</code>.</p>
+     *
+     * <p>Eager: O(P + n) on first terminal call, O(n) on subsequent calls. Lazy: O(P) per call. Short-circuits at the
+     * first element that satisfies the predicate.</p>
+     *
+     * @param Closure(TValue): bool $predicate The condition to test each element against.
+     * @return bool True if one element satisfies the predicate.
+     */
+    public function hasAny(Closure $predicate): bool
+    {
+        foreach ($this->pipeline->elements() as $element) {
+            if ($predicate($element)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function reduce(Closure $accumulator, mixed $initial): mixed
     {
         return Reduce::from(initial: $initial, elements: $this->pipeline->elements(), accumulator: $accumulator);
@@ -159,13 +185,11 @@ class Collection implements Collectible
 
     public function toJson(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): string
     {
-        return Mapper::create()->toJson(
-            source: Serialization::sourceOf(
-                elements: $this->pipeline->elements(),
-                collection: $this,
-                keyPreservation: $keyPreservation
-            )
-        );
+        return Serialization::of(
+            elements: $this->pipeline->elements(),
+            collection: $this,
+            keyPreservation: $keyPreservation
+        )->toJson();
     }
 
     public function flatten(): static
@@ -178,6 +202,28 @@ class Collection implements Collectible
         return new static(pipeline: $this->pipeline->pipe(operation: GroupInto::by(classifier: $classifier)));
     }
 
+    /**
+     * Tells whether every element satisfies the predicate.
+     *
+     * <p>An empty collection has no element that fails it, so the answer is <code>true</code>.</p>
+     *
+     * <p>Eager: O(P + n) on first terminal call, O(n) on subsequent calls. Lazy: O(P) per call. Short-circuits at the
+     * first element that does not satisfy the predicate.</p>
+     *
+     * @param Closure(TValue): bool $predicate The condition to test each element against.
+     * @return bool True if all the elements satisfy the predicate.
+     */
+    public function hasOnly(Closure $predicate): bool
+    {
+        foreach ($this->pipeline->elements() as $element) {
+            if (!$predicate($element)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function isEmpty(): bool
     {
         return $this->pipeline->isEmpty();
@@ -185,13 +231,11 @@ class Collection implements Collectible
 
     public function toArray(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): array
     {
-        return Mapper::create()->toArray(
-            source: Serialization::sourceOf(
-                elements: $this->pipeline->elements(),
-                collection: $this,
-                keyPreservation: $keyPreservation
-            )
-        );
+        return Serialization::of(
+            elements: $this->pipeline->elements(),
+            collection: $this,
+            keyPreservation: $keyPreservation
+        )->toArray();
     }
 
     public function contains(mixed $element): bool
@@ -226,6 +270,8 @@ class Collection implements Collectible
      * <code>hashCode()</code> contributes only its class. A subclass that overrides <code>equals()</code> has to
      * override <code>hashCode()</code> as well.</p>
      *
+     * <p>Different collections can have the same hash, so confirm a match with <code>equals()</code>.</p>
+     *
      * <p>Stability across versions is not guaranteed, so the hash is not meant to be stored. O(P + n) time,
      * O(1) intermediate space.</p>
      *
@@ -249,5 +295,35 @@ class Collection implements Collectible
     public function joinToString(string $separator): string
     {
         return Join::elements(elements: $this->pipeline->elements(), separator: $separator);
+    }
+
+    /**
+     * Returns the elements for the native <code>json_encode</code>, which writes each one as it writes it alone.
+     *
+     * <p>The JSON can differ from {@see Collection::toJson()}, which serializes the elements. As there, keys that are
+     * not a list give an object, and {@see Collection::discardingKeys()} gives a list. Encoding reads the collection,
+     * so a lazy one over a generator cannot be read again.</p>
+     *
+     * @return mixed The elements, by key.
+     */
+    public function jsonSerialize(): mixed
+    {
+        return $this->elements();
+    }
+
+    /**
+     * Returns a new collection with the same elements, whose keys are renumbered from zero.
+     *
+     * <p>A collection that was filtered, sorted, or had elements removed becomes a list again, and is written as one
+     * inside another object.</p>
+     *
+     * <p>Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes. Pass contribution:
+     * O(n) time, O(1) space.</p>
+     *
+     * @return static A new collection with the elements as a list.
+     */
+    public function discardingKeys(): static
+    {
+        return new static(pipeline: $this->pipeline->pipe(operation: new DiscardKeys()));
     }
 }

@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
-use SplQueue;
 use TinyBlocks\Collection\Exceptions\NegativeSliceOffset;
-use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Operations\Bulk;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\DropLast;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\SkipFirst;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\TakeFirst;
 
-final readonly class Segment implements Operation
+/**
+ * @implements Bulk<int|string, mixed>
+ */
+final readonly class Segment implements Bulk
 {
+    private const int UNLIMITED = -1;
+
     private function __construct(private int $length, private int $offset)
     {
     }
@@ -28,56 +35,20 @@ final readonly class Segment implements Operation
 
     public function apply(iterable $elements): Generator
     {
-        if ($this->length === 0) {
-            return;
-        }
+        $remaining = empty($this->offset)
+            ? $elements
+            : new SkipFirst(count: $this->offset)->apply(elements: $elements);
 
-        yield from $this->length < -1
-            ? $this->dropFromEnd(elements: $elements)
-            : $this->takeInOrder(elements: $elements);
+        yield from match ($this->length) {
+            0                  => [],
+            self::UNLIMITED    => $remaining,
+            abs($this->length) => new TakeFirst(count: $this->length)->apply(elements: $remaining),
+            default            => new DropLast(count: -max(-PHP_INT_MAX, $this->length))->apply(elements: $remaining)
+        };
     }
 
-    private function hasReached(int $emitted): bool
+    public function applyToAll(array $elements): array
     {
-        return $this->length !== -1 && $emitted >= $this->length;
-    }
-
-    private function dropFromEnd(iterable $elements): Generator
-    {
-        $buffer = new SplQueue();
-        $skipFromEnd = abs($this->length);
-        $currentIndex = 0;
-
-        foreach ($elements as $key => $value) {
-            if ($currentIndex++ < $this->offset) {
-                continue;
-            }
-
-            $buffer->enqueue([$key, $value]);
-
-            if ($buffer->count() > $skipFromEnd) {
-                [$yieldKey, $yieldValue] = $buffer->dequeue();
-                yield $yieldKey => $yieldValue;
-            }
-        }
-    }
-
-    private function takeInOrder(iterable $elements): Generator
-    {
-        $currentIndex = 0;
-        $emitted = 0;
-
-        foreach ($elements as $key => $value) {
-            if ($currentIndex++ < $this->offset) {
-                continue;
-            }
-
-            yield $key => $value;
-            $emitted++;
-
-            if ($this->hasReached(emitted: $emitted)) {
-                return;
-            }
-        }
+        return array_slice($elements, $this->offset, $this->length === self::UNLIMITED ? null : $this->length, true);
     }
 }

@@ -6,6 +6,7 @@ namespace TinyBlocks\Collection\Internal;
 
 use Closure;
 use Generator;
+use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
 /**
@@ -28,7 +29,8 @@ final readonly class EagerPipeline implements Pipeline
      */
     public static function from(iterable $source): EagerPipeline
     {
-        $elements = is_array($source) ? $source : iterator_to_array($source);
+        /** @var array<int|string, TElement> $elements */
+        $elements = $source instanceof Collection ? $source->elements() : iterator_to_array($source);
 
         return new EagerPipeline(materialization: Materialization::from(source: $elements));
     }
@@ -40,13 +42,10 @@ final readonly class EagerPipeline implements Pipeline
      */
     public static function fromClosure(Closure $factory): EagerPipeline
     {
-        $result = $factory();
-        $elements = is_array($result) ? $result : iterator_to_array($result);
-
-        return new EagerPipeline(materialization: Materialization::from(source: $elements));
+        return EagerPipeline::from(source: $factory());
     }
 
-    public function last(mixed $defaultValueIfNotFound = null): mixed
+    public function last(mixed $defaultValueIfNotFound): mixed
     {
         $elements = $this->materialization->elements();
 
@@ -65,7 +64,7 @@ final readonly class EagerPipeline implements Pipeline
         return count($this->materialization->elements());
     }
 
-    public function first(mixed $defaultValueIfNotFound = null): mixed
+    public function first(mixed $defaultValueIfNotFound): mixed
     {
         $elements = $this->materialization->elements();
 
@@ -74,7 +73,7 @@ final readonly class EagerPipeline implements Pipeline
             : $elements[array_key_first($elements)];
     }
 
-    public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed
+    public function getBy(int $index, mixed $defaultValueIfNotFound): mixed
     {
         $found = $index < 0 ? [] : array_slice($this->materialization->elements(), $index, 1);
 

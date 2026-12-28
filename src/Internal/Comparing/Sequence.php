@@ -38,8 +38,10 @@ final readonly class Sequence
 
     public function matches(iterable $other, Closure $equality): bool
     {
-        return Retention::during(
-            read: fn(): bool => new Pairing(equality: $equality)->isComplete(left: $this, right: $other)
-        );
+        $pairing = new Pairing(equality: $equality);
+
+        return Retention::during(read: fn(): bool => is_array($this->elements) && is_array($other)
+            ? $pairing->isCompleteInMemory(left: $this->elements, right: $other)
+            : $pairing->isComplete(left: $this, right: $other));
     }
 }

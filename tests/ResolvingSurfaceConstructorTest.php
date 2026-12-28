@@ -15,9 +15,7 @@ use TinyBlocks\Collection\Internal\Operations\Resolving\Equality;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Find;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Join;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Reduce;
-use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\NaturalOrder;
 use TinyBlocks\Collection\Internal\Retention;
-use TinyBlocks\Collection\Internal\Serialization;
 
 final class ResolvingSurfaceConstructorTest extends TestCase
 {
@@ -181,42 +179,6 @@ final class ResolvingSurfaceConstructorTest extends TestCase
 
         /** @And the reflection produces an instance of the surface */
         self::assertSame(ObjectTypes::class, $instance::class);
-    }
-
-    public function testNaturalOrderSurfaceWhenConstructedThroughReflectionThenIsNeverPubliclyInstantiable(): void
-    {
-        /** @Given the reflection of the private constructor of the NaturalOrder surface */
-        $constructor = new ReflectionMethod(NaturalOrder::class, '__construct');
-
-        /** @And an instance allocated without invoking the constructor */
-        $instance = $constructor->getDeclaringClass()->newInstanceWithoutConstructor();
-
-        /** @When the private constructor is invoked through reflection */
-        $constructor->invoke($instance);
-
-        /** @Then the constructor is private, so the surface is never publicly instantiable */
-        self::assertTrue($constructor->isPrivate());
-
-        /** @And the reflection produces an instance of the surface */
-        self::assertSame(NaturalOrder::class, $instance::class);
-    }
-
-    public function testSerializationSurfaceWhenConstructedThroughReflectionThenIsNeverPubliclyInstantiable(): void
-    {
-        /** @Given the reflection of the private constructor of the Serialization surface */
-        $constructor = new ReflectionMethod(Serialization::class, '__construct');
-
-        /** @And an instance allocated without invoking the constructor */
-        $instance = $constructor->getDeclaringClass()->newInstanceWithoutConstructor();
-
-        /** @When the private constructor is invoked through reflection */
-        $constructor->invoke($instance);
-
-        /** @Then the constructor is private, so the surface is never publicly instantiable */
-        self::assertTrue($constructor->isPrivate());
-
-        /** @And the reflection produces an instance of the surface */
-        self::assertSame(Serialization::class, $instance::class);
     }
 
     public function testSoughtElementSurfaceWhenConstructedThroughReflectionThenIsNeverPubliclyInstantiable(): void

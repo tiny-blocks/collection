@@ -110,8 +110,11 @@ final class LazyCollectionTest extends TestCase
         /** @Given an empty lazy collection */
         $empty = Collection::createLazyFromEmpty();
 
+        /** @When asking whether it is empty */
+        $actual = $empty->isEmpty();
+
         /** @Then the empty collection should return true */
-        self::assertTrue($empty->isEmpty());
+        self::assertTrue($actual);
     }
 
     public function testToJsonWhenKeysPreservedThenReturnsJsonObject(): void
@@ -196,8 +199,11 @@ final class LazyCollectionTest extends TestCase
         /** @Given a non-empty lazy collection */
         $nonEmpty = Collection::createLazyFrom(elements: [1]);
 
+        /** @When asking whether it is empty */
+        $actual = $nonEmpty->isEmpty();
+
         /** @Then the non-empty collection should return false */
-        self::assertFalse($nonEmpty->isEmpty());
+        self::assertFalse($actual);
     }
 
     public function testRemoveAllWhenNoPredicateThenCollectionIsEmptied(): void
@@ -826,6 +832,21 @@ final class LazyCollectionTest extends TestCase
         self::assertSame([1, 2, 3], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
     }
 
+    public function testSliceWhenKeysRepeatAndLastAreDroppedThenOthersStayInOrder(): void
+    {
+        /** @Given a lazy collection whose keys repeat */
+        $collection = Collection::createLazyFromClosure(factory: static function (): Generator {
+            yield from ['a', 'b', 'c'];
+            yield from ['d', 'e', 'f'];
+        });
+
+        /** @When dropping the last two elements */
+        $actual = $collection->slice(offset: 0, length: -2);
+
+        /** @Then the other four remain in order */
+        self::assertSame('abcd', $actual->joinToString(separator: ''));
+    }
+
     public function testSortWhenAscendingValueOrderThenElementsAreSortedAscending(): void
     {
         /** @Given a lazy collection with unordered elements */
@@ -999,6 +1020,18 @@ final class LazyCollectionTest extends TestCase
 
         /** @Then only elements satisfying both predicates should remain */
         self::assertSame([4, 6, 8, 10], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
+    }
+
+    public function testSliceWhenMoreElementsAreDroppedThanAnyListHoldsThenNoneIsLeft(): void
+    {
+        /** @Given a lazy collection */
+        $collection = Collection::createLazyFrom(elements: [1, 2]);
+
+        /** @When dropping from the end the largest number of elements there is */
+        $actual = $collection->slice(offset: 0, length: PHP_INT_MIN);
+
+        /** @Then nothing is left */
+        self::assertSame([], $actual->elements());
     }
 
     public function testJoinToStringWhenStringElementsThenValuesAreJoinedWithSeparator(): void

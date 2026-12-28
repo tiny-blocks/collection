@@ -23,10 +23,10 @@ final class SoughtElement
             ObjectKind::PLAIN      => SoughtState::from(subject: $element),
             ObjectKind::HASHABLE,
             ObjectKind::EQUATABLE  => new SoughtEquatable(subject: $element),
-            ObjectKind::DATE,
+            ObjectKind::DATE       => new SoughtDate(subject: $element),
             ObjectKind::ENUM,
+            ObjectKind::OPAQUE     => new SoughtValue(value: $element),
             ObjectKind::NATIVE,
-            ObjectKind::OPAQUE,
             ObjectKind::COLLECTION => new SoughtObject(subject: $element)
         };
     }

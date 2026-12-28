@@ -64,7 +64,7 @@ final class CollectionHashTest extends TestCase
         $basket = new Basket(contents: Collection::createFrom(elements: [new Sku(code: 'a1'), 2]));
 
         /** @And another that holds a collection built in another way */
-        $other = new Basket(contents: Collection::createFrom(elements: [new Sku(code: 'A1')])->add(2));
+        $other = new Basket(contents: Collection::createFromEmpty()->add(new Sku(code: 'A1'), 2));
 
         /** @When comparing them */
         $actual = $basket->equals(other: $other);

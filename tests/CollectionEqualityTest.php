@@ -20,13 +20,19 @@ use Test\TinyBlocks\Collection\Models\Badge;
 use Test\TinyBlocks\Collection\Models\Basket;
 use Test\TinyBlocks\Collection\Models\Carriers;
 use Test\TinyBlocks\Collection\Models\Category;
+use Test\TinyBlocks\Collection\Models\Countdown;
 use Test\TinyBlocks\Collection\Models\Coupon;
 use Test\TinyBlocks\Collection\Models\Deadline;
 use Test\TinyBlocks\Collection\Models\Dragon;
+use Test\TinyBlocks\Collection\Models\Envelope;
 use Test\TinyBlocks\Collection\Models\Holiday;
 use Test\TinyBlocks\Collection\Models\Labels;
 use Test\TinyBlocks\Collection\Models\Locker;
 use Test\TinyBlocks\Collection\Models\PostalCode;
+use Test\TinyBlocks\Collection\Models\Reading;
+use Test\TinyBlocks\Collection\Models\Reference;
+use Test\TinyBlocks\Collection\Models\Release;
+use Test\TinyBlocks\Collection\Models\SealedLabel;
 use Test\TinyBlocks\Collection\Models\Shade;
 use Test\TinyBlocks\Collection\Models\Sku;
 use Test\TinyBlocks\Collection\Models\Status;
@@ -118,6 +124,18 @@ final class CollectionEqualityTest extends TestCase
         self::assertTrue($actual);
     }
 
+    public function testContainsWhenNumberDiffersThenObjectsInsideAreNotCompared(): void
+    {
+        /** @Given a collection of an envelope whose label refuses to be compared */
+        $collection = Collection::createFrom(elements: [new Envelope(label: new SealedLabel(), number: 1)]);
+
+        /** @When looking for an envelope with another number */
+        $actual = $collection->contains(element: new Envelope(label: new SealedLabel(), number: 2));
+
+        /** @Then it is not found, and the labels were left alone */
+        self::assertFalse($actual);
+    }
+
     #[DataProvider('equalElementsDataProvider')]
     public function testEqualsWhenElementsAreEqualThenCollectionsAreEqualBothWays(mixed $first, mixed $second): void
     {
@@ -187,6 +205,21 @@ final class CollectionEqualityTest extends TestCase
 
         /** @Then they are different */
         self::assertSame([false, false], $actual);
+    }
+
+    public function testEqualsWhenOneCollectionIteratesInItsOwnWayThenBothDirectionsAgree(): void
+    {
+        /** @Given a collection */
+        $collection = Collection::createFrom(elements: [1, 2]);
+
+        /** @And another one with the same elements, which gives them to a loop from the last one */
+        $other = Countdown::createFrom(elements: [1, 2]);
+
+        /** @When comparing them in both directions */
+        $actual = [$collection->equals(other: $other), $other->equals(other: $collection)];
+
+        /** @Then both compare the elements they hold */
+        self::assertSame([true, true], $actual);
     }
 
     public function testContainsWhenElementsAreScalarsThenTheyAreNotConvertedToFindAnObject(): void
@@ -266,6 +299,9 @@ final class CollectionEqualityTest extends TestCase
         $sameChild->parent = $sameParent;
         $sameParent->children = Collection::createLazyFrom(elements: [$sameChild]);
 
+        $broken = new Reading(celsius: NAN);
+        $untyped = new PostalCode(value: NAN);
+
         $connection = new SplFileInfo(filename: '/tmp');
         $moment = new DateTimeImmutable('2026-01-01T00:00:00Z');
         $dragon = new Dragon(name: 'Smaug', description: 'fire');
@@ -275,6 +311,8 @@ final class CollectionEqualityTest extends TestCase
             'Same array'                            => [['a' => 1], ['a' => 1]],
             'Same enum case'                        => [Status::PAID, Status::PAID],
             'Zero and negative zero'                => [0.0, -0.0],
+            'Same instance that holds no number'    => [$broken, $broken],
+            'Same instance with a mixed property'   => [$untyped, $untyped],
             'Same native instance'                  => [$connection, $connection],
             'Own equals method'                     => [new Coupon(code: 'off10'), new Coupon(code: 'OFF10')],
             'Own equals and hash methods'           => [new Sku(code: 'a1'), new Sku(code: 'A1')],
@@ -350,6 +388,7 @@ final class CollectionEqualityTest extends TestCase
         $incomplete = new Category(name: 'loop');
         $incomplete->parent = new Category(name: 'loop');
 
+        $unfinished = new ReflectionClass(Deadline::class)->newInstanceWithoutConstructor();
         $moment = new DateTimeImmutable('2026-01-01T00:00:00Z');
 
         return [
@@ -357,12 +396,20 @@ final class CollectionEqualityTest extends TestCase
             'Integer and float'                      => [1, 1.0],
             'Arrays in another order'                => [['a' => 1, 'b' => 2], ['b' => 2, 'a' => 1]],
             'Arrays with different instances'        => [[new Coupon(code: 'a')], [new Coupon(code: 'a')]],
+            'Scalar and object of scalars'           => [1, new Release(name: 'stable', number: 1)],
             'Object and scalar'                      => [new PostalCode(value: 1), 1],
             'Scalar and object with own equals'      => ['a1', new Sku(code: 'a1')],
             'Scalar and object that holds an array'  => ['a1', new PostalCode(value: ['a1'])],
             'Different enum cases'                   => [Status::PAID, Status::PENDING],
             'Leading zeros'                          => [new PostalCode(value: '00123'), new PostalCode(value: '123')],
             'Exponents'                              => [new PostalCode(value: '0e12'), new PostalCode(value: '0e99')],
+            'Number and date in one property'        => [new Reference(value: $moment), new Reference(value: 1)],
+            'Text and object with its own text'      => [
+                new PostalCode(value: new SealedLabel()),
+                new PostalCode(value: 'sealed')
+            ],
+            'Properties that hold no number'         => [new Reading(celsius: NAN), new Reading(celsius: NAN)],
+            'Dynamic properties of other names'      => [(object)['a' => 1], (object)['b' => 1]],
             'Text and integer'                       => [new PostalCode(value: '123'), new PostalCode(value: 123)],
             'Null and false'                         => [new PostalCode(value: null), new PostalCode(value: false)],
             'Leading zeros inside an array'          => [
@@ -391,6 +438,7 @@ final class CollectionEqualityTest extends TestCase
             'Equals method for another type'         => [new Locker(number: 1), new Locker(number: 2)],
             'Different moments'                      => [$moment, new DateTimeImmutable('2026-01-01T00:00:00.000001Z')],
             'Date and date class with own equality'  => [$moment, new Deadline('2026-01-01T00:00:00Z')],
+            'Incomplete date class and date'         => [$unfinished, $moment],
             'Dates of different classes and moments' => [$moment, new DateTime('2026-01-02T00:00:00Z')],
             'Enum cases with own equals method'      => [Shade::DARK, Shade::NIGHT],
             'Date and plain object'                  => [$moment, new stdClass()],

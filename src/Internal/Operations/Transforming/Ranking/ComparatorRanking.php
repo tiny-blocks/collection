@@ -12,11 +12,6 @@ final readonly class ComparatorRanking implements Ranking
     {
     }
 
-    public static function spaceship(): ComparatorRanking
-    {
-        return new ComparatorRanking(comparator: static fn(mixed $first, mixed $second): int => ($first <=> $second));
-    }
-
     public function ascending(array $values): array
     {
         uasort($values, $this->comparator);

@@ -6,15 +6,17 @@ namespace TinyBlocks\Collection\Internal\Comparing;
 
 use ReflectionClass;
 
-final readonly class ObjectType
+final class ObjectType
 {
+    private ?ScalarProperties $scalarProperties = null;
+
     /**
      * @param ReflectionClass<object> $reflection
      */
     private function __construct(
-        public ObjectKind $kind,
-        private ReflectionClass $reflection,
-        private ?NativeState $nativeState
+        public readonly ObjectKind $kind,
+        private readonly ReflectionClass $reflection,
+        private readonly ?NativeState $nativeState
     ) {
     }
 
@@ -34,5 +36,10 @@ final readonly class ObjectType
         return is_null($this->nativeState)
             ? get_mangled_object_vars($instance)
             : [$this->nativeState->exportedFrom(subject: $instance)];
+    }
+
+    public function scalarProperties(): ScalarProperties
+    {
+        return $this->scalarProperties ??= ScalarProperties::declaredBy(class: $this->reflection);
     }
 }

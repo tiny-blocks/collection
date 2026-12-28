@@ -12,12 +12,6 @@ final class Join
 
     public static function elements(iterable $elements, string $separator): string
     {
-        $parts = [];
-
-        foreach ($elements as $element) {
-            $parts[] = $element;
-        }
-
-        return implode($separator, $parts);
+        return implode($separator, is_array($elements) ? $elements : iterator_to_array($elements, false));
     }
 }

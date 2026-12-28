@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Collection;
 
+use ArrayObject;
 use Generator;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use SplQueue;
 use stdClass;
 use Test\TinyBlocks\Collection\Models\Amount;
 use Test\TinyBlocks\Collection\Models\Carriers;
+use Test\TinyBlocks\Collection\Models\Invoice;
+use Test\TinyBlocks\Collection\Models\Priority;
+use Test\TinyBlocks\Collection\Models\Season;
 use Test\TinyBlocks\Collection\Models\Shipment;
 use Test\TinyBlocks\Collection\Models\ShipmentRecord;
 use Test\TinyBlocks\Collection\Models\Shipments;
@@ -16,6 +22,7 @@ use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Collection\Order;
 use TinyBlocks\Currency\Currency;
+use WeakReference;
 
 final class EagerCollectionTest extends TestCase
 {
@@ -56,6 +63,31 @@ final class EagerCollectionTest extends TestCase
 
         /** @And the count should be zero */
         self::assertSame(0, $actual->count());
+    }
+
+    public function testReadWhenResultIsKeptThenSourceIsReleased(): void
+    {
+        /** @Given an invoice */
+        $invoice = new Invoice(id: 'INV001', amount: 100.0, customer: 'Alice');
+
+        /** @And a reference that does not keep it alive */
+        $reference = WeakReference::create($invoice);
+
+        /** @And a collection of the identifiers of the invoices */
+        $identifiers = Collection::createFrom(elements: [$invoice])
+            ->map(transformations: static fn(Invoice $invoice): string => $invoice->id);
+
+        /** @And the invoice is used nowhere else */
+        unset($invoice);
+
+        /** @When reading the identifiers */
+        $actual = $identifiers->elements();
+
+        /** @Then they are kept */
+        self::assertSame(['INV001'], $actual);
+
+        /** @And the invoice is not */
+        self::assertNull($reference->get());
     }
 
     public function testFindByWhenNoElementMatchesThenReturnsNull(): void
@@ -114,8 +146,11 @@ final class EagerCollectionTest extends TestCase
         /** @Given an empty eager collection */
         $empty = Collection::createFromEmpty();
 
+        /** @When asking whether it is empty */
+        $actual = $empty->isEmpty();
+
         /** @Then the empty collection should return true */
-        self::assertTrue($empty->isEmpty());
+        self::assertTrue($actual);
     }
 
     public function testToJsonWhenKeysPreservedThenReturnsJsonObject(): void
@@ -183,6 +218,35 @@ final class EagerCollectionTest extends TestCase
         self::assertSame([1, 'hello', 2], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
     }
 
+    public function testReadWhenAnOperationFailedBeforeThenItRunsAgain(): void
+    {
+        /** @Given an exchange without quotes */
+        $quotes = new SplQueue();
+
+        /** @And a collection that fails while there are none */
+        $collection = Collection::createFrom(elements: ['BRL', 'USD'])->map(
+            transformations: static fn(mixed $currency): mixed => $quotes->isEmpty()
+                ? throw new RuntimeException(message: 'exchange closed')
+                : $currency
+        );
+
+        try {
+            /** @And whose first read fails */
+            $collection->count();
+        } catch (RuntimeException $failure) {
+            self::assertSame('exchange closed', $failure->getMessage());
+        }
+
+        /** @And a quote that arrived meanwhile */
+        $quotes->enqueue(5);
+
+        /** @When reading the elements again */
+        $actual = $collection->elements();
+
+        /** @Then they are all there */
+        self::assertSame(['BRL', 'USD'], $actual);
+    }
+
     public function testToArrayWhenKeysDiscardedThenValuesAreReindexed(): void
     {
         /** @Given an eager collection with non-sequential keys */
@@ -195,13 +259,31 @@ final class EagerCollectionTest extends TestCase
         self::assertSame(['a', 'b', 'c'], $actual);
     }
 
+    public function testEqualsWhenOnlyKeysDifferThenReturnsTrueBothWays(): void
+    {
+        /** @Given a collection with text keys */
+        $collection = Collection::createFrom(elements: ['a' => 1, 'b' => 2]);
+
+        /** @And another one with the same elements as a list */
+        $other = Collection::createFrom(elements: [1, 2]);
+
+        /** @When comparing them in both directions */
+        $actual = [$collection->equals(other: $other), $other->equals(other: $collection)];
+
+        /** @Then the keys do not count */
+        self::assertSame([true, true], $actual);
+    }
+
     public function testIsEmptyWhenCollectionIsNotEmptyThenReturnsFalse(): void
     {
         /** @Given a non-empty eager collection */
         $nonEmpty = Collection::createFrom(elements: [1]);
 
+        /** @When asking whether it is empty */
+        $actual = $nonEmpty->isEmpty();
+
         /** @Then the non-empty collection should return false */
-        self::assertFalse($nonEmpty->isEmpty());
+        self::assertFalse($actual);
     }
 
     public function testRemoveAllWhenNoPredicateThenCollectionIsEmptied(): void
@@ -518,6 +600,20 @@ final class EagerCollectionTest extends TestCase
         self::assertSame([1, 2, 3, 4, 5], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
     }
 
+    public function testGroupByWhenClassifierReturnsEnumThenItsValueIsTheKey(): void
+    {
+        /** @Given a collection of texts, one of them empty */
+        $collection = Collection::createFrom(elements: ['a', '', 'b']);
+
+        /** @When grouping them by a case of a backed enum */
+        $actual = $collection->groupBy(
+            classifier: static fn(string $text): Priority => $text === '' ? Priority::LOW : Priority::HIGH
+        );
+
+        /** @Then the groups are under the values of the cases */
+        self::assertSame(['immediate' => ['a', 'b'], 'postponed' => ['']], $actual->elements());
+    }
+
     public function testMapWhenClosureBackedTypedCarriersThenTypeIsPreserved(): void
     {
         /** @Given a closure-backed Carriers collection */
@@ -703,6 +799,31 @@ final class EagerCollectionTest extends TestCase
         self::assertSame([0, 1, 2], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
     }
 
+    public function testMapWhenOperationsAreChainedThenTheyRunElementByElement(): void
+    {
+        /** @Given the operations that ran */
+        $ran = new ArrayObject();
+
+        /** @And a collection with two operations */
+        $collection = Collection::createFrom(elements: [1, 2])
+            ->map(transformations: static function (mixed $value) use ($ran): mixed {
+                $ran->append(['first', $value]);
+
+                return $value;
+            })
+            ->map(transformations: static function (mixed $value) use ($ran): mixed {
+                $ran->append(['second', $value]);
+
+                return $value;
+            });
+
+        /** @When the collection is read */
+        $collection->count();
+
+        /** @Then the second operation does not wait for the first one to end */
+        self::assertSame([['first', 1], ['second', 1], ['first', 2], ['second', 2]], $ran->getArrayCopy());
+    }
+
     public function testMapWhenTransformationGivenThenEachElementIsTransformed(): void
     {
         /** @Given an eager collection of integers */
@@ -752,6 +873,20 @@ final class EagerCollectionTest extends TestCase
 
         /** @Then they should not be equal */
         self::assertFalse($actual);
+    }
+
+    public function testFindByWhenPredicateReturnsIntegerThenTruthyValueMatches(): void
+    {
+        /** @Given an eager collection of codes */
+        $collection = Collection::createFrom(elements: ['abc', 'a1', 'b2']);
+
+        /** @When finding with a predicate that returns zero or one */
+        $actual = $collection->findBy(
+            predicates: static fn(string $code): int|false => preg_match('/\d/', $code)
+        );
+
+        /** @Then the first element with a truthy answer is returned */
+        self::assertSame('a1', $actual);
     }
 
     public function testFirstWhenCollectionIsEmptyWithoutDefaultThenReturnsNull(): void
@@ -1195,6 +1330,35 @@ final class EagerCollectionTest extends TestCase
 
         /** @And the second comparison should return false */
         self::assertFalse($secondEqualsFirst);
+    }
+
+    public function testFindByWhenSeveralPredicatesReturnIntegersThenTruthyValueMatches(): void
+    {
+        /** @Given an eager collection of codes */
+        $collection = Collection::createFrom(elements: ['abc', 'a-1', 'b2']);
+
+        /** @When finding with predicates that return zero or one */
+        $actual = $collection->findBy(
+            static fn(string $code): int|false => preg_match('/^\d/', $code),
+            static fn(string $code): int|false => preg_match('/-/', $code)
+        );
+
+        /** @Then the first element with a truthy answer is returned */
+        self::assertSame('a-1', $actual);
+    }
+
+    public function testGroupByWhenClassifierReturnsEnumWithoutValueThenItsNameIsTheKey(): void
+    {
+        /** @Given a collection of temperatures */
+        $collection = Collection::createFrom(elements: [30, 5, 28]);
+
+        /** @When grouping them by a case of an enum without values */
+        $actual = $collection->groupBy(
+            classifier: static fn(int $celsius): Season => $celsius > 20 ? Season::SUMMER : Season::WINTER
+        );
+
+        /** @Then the groups are under the names of the cases */
+        self::assertSame(['SUMMER' => [30, 28], 'WINTER' => [5]], $actual->elements());
     }
 
     public function testJoinToStringWhenIntegerElementsThenValuesAreJoinedWithSeparator(): void
