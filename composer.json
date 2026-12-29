@@ -30,7 +30,7 @@
     },
     "require": {
         "php": "^8.5",
-        "tiny-blocks/mapper": "^3.3"
+        "tiny-blocks/mapper": "^3.4"
     },
     "require-dev": {
         "ergebnis/composer-normalize": "^2.54",
