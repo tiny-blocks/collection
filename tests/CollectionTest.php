@@ -329,7 +329,7 @@ final class CollectionTest extends TestCase
 
     public function testSortWhenPriceComparatorThenElementsAreOrderedByPrice(): void
     {
-        /** @Given a collection of crypto currencies */
+        /** @Given a collection of cryptocurrencies */
         $cryptos = Collection::createFrom(elements: [
             new CryptoCurrency(name: 'Bitcoin', price: 50000.00, symbol: 'BTC'),
             new CryptoCurrency(name: 'Ethereum', price: 3000.00, symbol: 'ETH'),
@@ -591,7 +591,7 @@ final class CollectionTest extends TestCase
 
     public function testFilterAndMapWhenCryptoCurrenciesThenMatchingSymbolsAreReturned(): void
     {
-        /** @Given a collection of crypto currencies */
+        /** @Given a collection of cryptocurrencies */
         $cryptos = Collection::createFrom(elements: [
             new CryptoCurrency(name: 'Bitcoin', price: 50000.00, symbol: 'BTC'),
             new CryptoCurrency(name: 'Ethereum', price: 3000.00, symbol: 'ETH'),

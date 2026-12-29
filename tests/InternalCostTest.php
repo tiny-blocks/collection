@@ -204,7 +204,7 @@ final class InternalCostTest extends TestCase
 
     public function testObjectTypesWhenClassIsAlreadyKnownThenItIsNotInspectedAgain(): void
     {
-        /** @Given the type of an object */
+        /** @Given the type of the object */
         $type = ObjectTypes::of(subject: new Dragon(name: 'Smaug', description: 'gold'));
 
         /** @When asking for the type of another object of the same class */
@@ -216,7 +216,7 @@ final class InternalCostTest extends TestCase
 
     public function testScalarPropertiesWhenTypeIsAlreadyKnownThenItIsNotInspectedAgain(): void
     {
-        /** @Given the type of an object */
+        /** @Given the type of the object */
         $type = ObjectTypes::of(subject: new Release(name: 'stable', number: 1));
 
         /** @And its properties */
