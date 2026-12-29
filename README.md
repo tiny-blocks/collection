@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/collection/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/collection](https://tiny-blocks.github.io/collection/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -57,6 +55,8 @@ Gives arrays, iterators, and generators one immutable and fluent API to filter, 
 serialize elements. A collection is eager, for data that is read many times, or lazy, for data that is streamed.
 
 Extend `Collection` to give a list of domain objects its own type and methods.
+
+Documentation: [tiny-blocks.github.io/collection](https://tiny-blocks.github.io/collection/)
 
 ## Installation
 
