@@ -9,18 +9,24 @@ use JsonSerializable;
 use TinyBlocks\Collection\Internal\Comparing\Comparison;
 use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\EagerPipeline;
+use TinyBlocks\Collection\Internal\Elements;
 use TinyBlocks\Collection\Internal\Hashing\Fingerprint;
 use TinyBlocks\Collection\Internal\LazyPipeline;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Each;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Equality;
+use TinyBlocks\Collection\Internal\Operations\Resolving\Extreme;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Find;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Join;
+use TinyBlocks\Collection\Internal\Operations\Resolving\Position;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Reduce;
+use TinyBlocks\Collection\Internal\Operations\Resolving\Size;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Add;
 use TinyBlocks\Collection\Internal\Operations\Transforming\DiscardKeys;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Distinct;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Filter;
 use TinyBlocks\Collection\Internal\Operations\Transforming\FlatMap;
 use TinyBlocks\Collection\Internal\Operations\Transforming\GroupInto;
+use TinyBlocks\Collection\Internal\Operations\Transforming\KeyInto;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Map;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Merge;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Rearrange;
@@ -30,6 +36,10 @@ use TinyBlocks\Collection\Internal\Operations\Transforming\Segment;
 use TinyBlocks\Collection\Internal\Pipeline;
 use TinyBlocks\Collection\Internal\Serialization;
 use Traversable;
+use UnitEnum;
+
+use function is_array;
+use function is_object;
 
 /**
  * Default Collectible implementation backed by an eager or lazy evaluation pipeline.
@@ -42,16 +52,16 @@ use Traversable;
  */
 class Collection implements Collectible, JsonSerializable
 {
-    /**
-     * @param Pipeline<TValue> $pipeline
-     */
+    /** @param Pipeline<TValue> $pipeline */
     private function __construct(private readonly Pipeline $pipeline)
     {
     }
 
     public static function createFrom(iterable $elements): static
     {
-        return new static(pipeline: EagerPipeline::from(source: $elements));
+        return new static(pipeline: EagerPipeline::from(
+            elements: is_array($elements) ? $elements : Elements::in(source: $elements)
+        ));
     }
 
     public static function createLazyFrom(iterable $elements): static
@@ -66,7 +76,7 @@ class Collection implements Collectible, JsonSerializable
 
     public static function createFromClosure(Closure $factory): static
     {
-        return new static(pipeline: EagerPipeline::fromClosure(factory: $factory));
+        return new static(pipeline: EagerPipeline::from(elements: Elements::in(source: $factory())));
     }
 
     public static function createLazyFromEmpty(): static
@@ -86,7 +96,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function map(Closure ...$transformations): static
     {
-        return new static(pipeline: $this->pipeline->pipe(operation: Map::using(...$transformations)));
+        return new static(pipeline: $this->pipeline->pipe(operation: new Map(transformations: $transformations)));
     }
 
     public function each(Closure ...$actions): void
@@ -96,7 +106,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function last(mixed $defaultValueIfNotFound = null): mixed
     {
-        return $this->pipeline->last(defaultValueIfNotFound: $defaultValueIfNotFound);
+        return Position::last(elements: $this->pipeline->elements(), defaultValueIfNotFound: $defaultValueIfNotFound);
     }
 
     public function sort(Order $order = Order::ASCENDING_KEY, ?Closure $comparator = null): static
@@ -108,22 +118,46 @@ class Collection implements Collectible, JsonSerializable
 
     public function count(): int
     {
-        return $this->pipeline->count();
+        return Size::of(elements: $this->pipeline->elements());
     }
 
     public function first(mixed $defaultValueIfNotFound = null): mixed
     {
-        return $this->pipeline->first(defaultValueIfNotFound: $defaultValueIfNotFound);
+        return Position::first(elements: $this->pipeline->elements(), defaultValueIfNotFound: $defaultValueIfNotFound);
     }
 
     public function getBy(int $index, mixed $defaultValueIfNotFound = null): mixed
     {
-        return $this->pipeline->getBy(index: $index, defaultValueIfNotFound: $defaultValueIfNotFound);
+        return Position::at(
+            index: $index,
+            elements: $this->pipeline->elements(),
+            defaultValueIfNotFound: $defaultValueIfNotFound
+        );
+    }
+
+    /**
+     * Returns a new collection whose keys are derived from the elements.
+     *
+     * <p>The classifier receives each element and returns its key. An enum case gives its value, or its name when it
+     * has no value. When several elements have the same key, the last one stays, in the position of the first. To keep
+     * all of them, use {@see Collection::groupBy()}.</p>
+     *
+     * <p>Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes. Pass contribution:
+     * O(n) time, O(n) space. Buffers all elements before emitting. Breaks streaming.</p>
+     *
+     * @param Closure(TValue): (array-key|UnitEnum) $classifier Maps each element to its key.
+     * @return static A new collection with one element per key.
+     */
+    public function keyBy(Closure $classifier): static
+    {
+        return new static(pipeline: $this->pipeline->pipe(operation: KeyInto::by(classifier: $classifier)));
     }
 
     public function merge(Collectible $other): static
     {
-        return new static(pipeline: $this->pipeline->pipe(operation: Merge::with(other: $other)));
+        $settled = $other instanceof Collection ? $other->pipeline->settled() : null;
+
+        return new static(pipeline: $this->pipeline->pipe(operation: Merge::with(other: $other, settled: $settled)));
     }
 
     public function slice(int $offset, int $length = -1): static
@@ -143,7 +177,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function filter(?Closure ...$predicates): static
     {
-        return new static(pipeline: $this->pipeline->pipe(operation: Filter::matching(...$predicates)));
+        return new static(pipeline: $this->pipeline->pipe(operation: new Filter(predicates: $predicates)));
     }
 
     public function findBy(Closure ...$predicates): mixed
@@ -171,6 +205,29 @@ class Collection implements Collectible, JsonSerializable
         }
 
         return false;
+    }
+
+    /**
+     * Returns the lowest element, or a default if the collection is empty.
+     *
+     * <p>Without a comparator, elements are compared as {@see Collection::sort()} does with
+     * {@see Order::ASCENDING_VALUE}. Among equal elements, it is the first one.</p>
+     *
+     * <p>Eager: O(P + n) on first terminal call, O(n) on subsequent calls. Lazy: O(P + n) per call. O(1) intermediate
+     * space with a comparator, and O(n) without one.</p>
+     *
+     * @template TDefault
+     * @param (Closure(TValue, TValue): int)|null $comparator Custom comparison function.
+     * @param TDefault $defaultValueIfNotFound Value returned when empty.
+     * @return TValue|TDefault The lowest element or the default.
+     */
+    public function lowest(?Closure $comparator = null, mixed $defaultValueIfNotFound = null): mixed
+    {
+        return Extreme::lowest(
+            elements: $this->pipeline->elements(),
+            comparator: $comparator,
+            defaultValueIfNotFound: $defaultValueIfNotFound
+        );
     }
 
     public function reduce(Closure $accumulator, mixed $initial): mixed
@@ -224,9 +281,32 @@ class Collection implements Collectible, JsonSerializable
         return true;
     }
 
+    /**
+     * Returns the highest element, or a default if the collection is empty.
+     *
+     * <p>Without a comparator, elements are compared as {@see Collection::sort()} does with
+     * {@see Order::DESCENDING_VALUE}. Among equal elements, it is the first one.</p>
+     *
+     * <p>Eager: O(P + n) on first terminal call, O(n) on subsequent calls. Lazy: O(P + n) per call. O(1) intermediate
+     * space with a comparator, and O(n) without one.</p>
+     *
+     * @template TDefault
+     * @param (Closure(TValue, TValue): int)|null $comparator Custom comparison function.
+     * @param TDefault $defaultValueIfNotFound Value returned when empty.
+     * @return TValue|TDefault The highest element or the default.
+     */
+    public function highest(?Closure $comparator = null, mixed $defaultValueIfNotFound = null): mixed
+    {
+        return Extreme::highest(
+            elements: $this->pipeline->elements(),
+            comparator: $comparator,
+            defaultValueIfNotFound: $defaultValueIfNotFound
+        );
+    }
+
     public function isEmpty(): bool
     {
-        return $this->pipeline->isEmpty();
+        return Size::isZero(elements: $this->pipeline->elements());
     }
 
     public function toArray(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): array
@@ -241,6 +321,23 @@ class Collection implements Collectible, JsonSerializable
     public function contains(mixed $element): bool
     {
         return Equality::exists(element: $element, elements: $this->pipeline->elements());
+    }
+
+    /**
+     * Returns a new collection without the repeated elements.
+     *
+     * <p>Two elements are the same by the rules of {@see Collection::contains()}. The first occurrence stays, under its
+     * key.</p>
+     *
+     * <p>Call site: O(1) time, O(1) space. Appends a pipeline stage in both eager and lazy modes. Pass contribution:
+     * O(n) time, O(n) space, and O(n²) time when the elements declare <code>equals()</code> without
+     * <code>hashCode()</code>. Streams, so a stage that needs few elements stops the read.</p>
+     *
+     * @return static A new collection where no element repeats.
+     */
+    public function distinct(): static
+    {
+        return new static(pipeline: $this->pipeline->pipe(operation: new Distinct()));
     }
 
     /**
@@ -289,7 +386,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function getIterator(): Traversable
     {
-        return $this->pipeline->process();
+        return $this->pipeline->iterator();
     }
 
     public function joinToString(string $separator): string
@@ -302,7 +399,7 @@ class Collection implements Collectible, JsonSerializable
      *
      * <p>The JSON can differ from {@see Collection::toJson()}, which serializes the elements. As there, keys that are
      * not a list give an object, and {@see Collection::discardingKeys()} gives a list. Encoding reads the collection,
-     * so a lazy one over a generator cannot be read again.</p>
+     * so a lazy one over a source that is read only once cannot be read again.</p>
      *
      * @return mixed The elements, by key.
      */

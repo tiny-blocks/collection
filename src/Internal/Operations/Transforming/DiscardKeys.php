@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use TinyBlocks\Collection\Internal\Operations\Bulk;
+use TinyBlocks\Collection\Internal\Operations\Values;
 
 /**
- * @implements Collecting<int|string, mixed>
+ * @implements Bulk<int|string, mixed>
  */
-final readonly class DiscardKeys implements Collecting
+final readonly class DiscardKeys implements Bulk
 {
     public function apply(iterable $elements): Generator
     {
@@ -21,6 +22,6 @@ final readonly class DiscardKeys implements Collecting
 
     public function collect(iterable $elements): array
     {
-        return iterator_to_array($elements, false);
+        return Values::of(elements: $elements);
     }
 }

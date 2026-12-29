@@ -16,16 +16,19 @@
         - [removeAll](#removeall)
     + [Filtering and ordering](#filtering-and-ordering)
         - [filter](#filter)
+        - [distinct](#distinct)
         - [sort](#sort)
         - [slice](#slice)
     + [Transforming](#transforming)
         - [map](#map)
         - [flatten](#flatten)
         - [groupBy](#groupby)
+        - [keyBy](#keyby)
         - [discardingKeys](#discardingkeys)
     + [Reading](#reading)
         - [count and isEmpty](#count-and-isempty)
         - [first and last](#first-and-last)
+        - [lowest and highest](#lowest-and-highest)
         - [getBy](#getby)
         - [findBy](#findby)
         - [hasAny and hasOnly](#hasany-and-hasonly)
@@ -107,13 +110,14 @@ Collection::createFromEmpty()->add('pear')->count();        # 1
 The source is only referenced. Each read runs the operations again and holds one element at a time in memory. Use it for
 data that is too large to hold, or when only the first elements matter.
 
-| Method                            | Source                                                                             |
-|-----------------------------------|------------------------------------------------------------------------------------|
-| `createLazyFrom(elements:)`       | Any iterable. A generator, or the rows of a `PDOStatement`, can be read only once. |
-| `createLazyFromEmpty()`           | No elements.                                                                       |
-| `createLazyFromClosure(factory:)` | A closure that returns an iterable, called on every read.                          |
+| Method                            | Source                                                    |
+|-----------------------------------|-----------------------------------------------------------|
+| `createLazyFrom(elements:)`       | Any iterable.                                             |
+| `createLazyFromEmpty()`           | No elements.                                              |
+| `createLazyFromClosure(factory:)` | A closure that returns an iterable, called on every read. |
 
-Raises `TinyBlocks\Collection\Exceptions\GeneratorAlreadyRead` when a generator is read a second time.
+A generator, a `PDOStatement`, and a `NoRewindIterator` can be read only once. `isEmpty` and `first` lose no element. A
+read after one that went past the first element raises `TinyBlocks\Collection\Exceptions\GeneratorAlreadyRead`.
 
 ```php
 <?php
@@ -130,6 +134,26 @@ $numbers = Collection::createLazyFromClosure(factory: static function (): Genera
 
 $numbers->first(); # 1
 $numbers->count(); # 1000000
+```
+
+For a query, pass a closure that runs it, so each read has all the rows.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Collection\Collection;
+
+$connection = new PDO(dsn: 'sqlite::memory:');
+$connection->exec("CREATE TABLE fruits AS SELECT 'pear' AS name UNION ALL SELECT 'fig'");
+
+$fruits = Collection::createLazyFromClosure(
+    factory: static fn(): PDOStatement => $connection->query('SELECT name FROM fruits', PDO::FETCH_COLUMN, 0)
+);
+
+$fruits->count();    # 2
+$fruits->elements(); # ['pear', 'fig']
 ```
 
 #### Typed collections
@@ -236,6 +260,16 @@ $words->filter()->count();                                                   # 2
 
 Without a predicate, it drops the falsy values: `null`, `false`, `0`, `''`, `'0'`, and empty arrays.
 
+#### distinct
+
+Drops the repeated elements and keeps the first occurrence. Two elements are the same by the rules of
+[contains](#contains).
+
+```php
+Collection::createFrom(elements: ['fig', 'pear', 'fig', 'plum'])->distinct()->toArray();
+# [0 => 'fig', 1 => 'pear', 3 => 'plum']
+```
+
 #### sort
 
 Orders the elements. Equal elements keep their order.
@@ -312,6 +346,16 @@ $words->groupBy(classifier: static fn(string $word): string => $word[0])->toArra
 # ['f' => ['fig'], 'p' => ['pear', 'plum']]
 ```
 
+#### keyBy
+
+Puts each element under the key that the classifier returns for it. When a key repeats, the last element stays. To keep
+all of them, use [groupBy](#groupby).
+
+```php
+$words = Collection::createFrom(elements: ['fig', 'pear', 'plum']);
+$words->keyBy(classifier: static fn(string $word): string => $word[0])->toArray(); # ['f' => 'fig', 'p' => 'plum']
+```
+
 #### discardingKeys
 
 Numbers the elements from zero, so a collection inside an event or a response is written as a JSON list after it was
@@ -345,6 +389,20 @@ Return the first and the last element, or the default when the collection is emp
 Collection::createFrom(elements: [1, 2, 3])->first();              # 1
 Collection::createFrom(elements: [1, 2, 3])->last();               # 3
 Collection::createFromEmpty()->first(defaultValueIfNotFound: 'x'); # x
+```
+
+#### lowest and highest
+
+Return the lowest and the highest element, or the default when the collection is empty. The default is `null` when
+omitted. Elements are compared as in [sort](#sort), and a comparator is accepted too. Among equal ones, it is the first.
+
+```php
+$byLength = static fn(string $left, string $right): int => strlen($left) <=> strlen($right);
+$words = Collection::createFrom(elements: ['pear', 'fig', 'banana']);
+$words->lowest();                                                  # banana
+$words->lowest(comparator: $byLength);                             # fig
+$words->highest(comparator: $byLength);                            # banana
+Collection::createFromEmpty()->highest(defaultValueIfNotFound: 0); # 0
 ```
 
 #### getBy
@@ -563,9 +621,10 @@ Choose eager by default. Choose lazy for a source that is too large to hold in m
 
 ### 02. Why does the second read of a lazy collection fail?
 
-It was created with `createLazyFrom` from a generator, and PHP can read a generator only once. Pass a closure that
-creates the generator to `createLazyFromClosure`. A `PDOStatement` does not fail. It gives only the rows that are left,
-even after `isEmpty` or `first`, so pass a closure that runs the query.
+It was created with `createLazyFrom` from a generator, a `PDOStatement`, or a `NoRewindIterator`, and PHP can read them
+only once. Pass a closure that creates the generator, or that runs the query, to `createLazyFromClosure`. **Executing the
+statement again does not renew the collection**, and one that was asked only for its first row mixes it with the new
+ones.
 
 ### 03. Why are elements missing when a generator uses `yield from`?
 

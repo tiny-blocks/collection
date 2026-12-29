@@ -8,6 +8,9 @@ use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\Comparing\Sought\SoughtElement;
 use UnitEnum;
 
+use function is_array;
+use function is_object;
+
 final class Equality
 {
     private function __construct()

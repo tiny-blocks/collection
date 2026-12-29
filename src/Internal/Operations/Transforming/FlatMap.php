@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use TinyBlocks\Collection\Internal\Operations\Operation;
 
-final readonly class FlatMap implements Collecting
+final readonly class FlatMap implements Operation
 {
     public static function oneLevel(): FlatMap
     {

@@ -6,10 +6,14 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Closure;
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use TinyBlocks\Collection\Internal\Operations\Elementwise;
 
-final readonly class RemoveAll implements Collecting
+use function is_null;
+
+final readonly class RemoveAll implements Elementwise
 {
+    use ElementwiseFusion;
+
     private function __construct(private ?Closure $predicate)
     {
     }
@@ -21,25 +25,31 @@ final readonly class RemoveAll implements Collecting
 
     public function apply(iterable $elements): Generator
     {
-        foreach ($elements as $key => $value) {
-            if (is_null($this->predicate) || ($this->predicate)($value)) {
-                continue;
-            }
+        $predicate = $this->predicate;
 
-            yield $key => $value;
+        foreach ($elements as $key => $value) {
+            if (!is_null($predicate) && !$predicate($value)) {
+                yield $key => $value;
+            }
         }
+    }
+
+    public function steps(): array
+    {
+        $predicate = $this->predicate;
+
+        return [[static fn(mixed &$value): bool => !is_null($predicate) && !$predicate($value), true]];
     }
 
     public function collect(iterable $elements): array
     {
         $collected = [];
+        $predicate = $this->predicate;
 
         foreach ($elements as $key => $value) {
-            if (is_null($this->predicate) || ($this->predicate)($value)) {
-                continue;
+            if (!is_null($predicate) && !$predicate($value)) {
+                $collected[$key] = $value;
             }
-
-            $collected[$key] = $value;
         }
 
         return $collected;

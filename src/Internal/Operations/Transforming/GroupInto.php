@@ -23,6 +23,11 @@ final readonly class GroupInto implements Operation
 
     public function apply(iterable $elements): Generator
     {
+        yield from $this->collect(elements: $elements);
+    }
+
+    public function collect(iterable $elements): array
+    {
         $groups = [];
         $classifier = $this->classifier;
 
@@ -36,6 +41,6 @@ final readonly class GroupInto implements Operation
             $groups[$key][] = $element;
         }
 
-        yield from $groups;
+        return $groups;
     }
 }

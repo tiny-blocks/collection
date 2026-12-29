@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Collection\Internal\Operations\Transforming\Ranking;
 
+use BackedEnum;
+use Closure;
 use TinyBlocks\Collection\Internal\Comparing\Comparables;
 
 enum NaturalOrder: string
@@ -32,13 +34,23 @@ enum NaturalOrder: string
     {
         return match ($this) {
             NaturalOrder::NATIVE     => new NativeRanking(),
-            NaturalOrder::SPACESHIP  => new ComparatorRanking(
-                comparator: static fn(mixed $first, mixed $second): int => ($first <=> $second)
-            ),
-            NaturalOrder::COMPARE_TO => new ComparatorRanking(
-                comparator: static fn(object $first, object $second): int => ($first->compareTo($second) <=> 0)
-            ),
-            NaturalOrder::ENUM_VALUE => new EnumRanking()
+            NaturalOrder::ENUM_VALUE => new EnumRanking(),
+            default                  => new ComparatorRanking(comparator: $this->comparator())
+        };
+    }
+
+    /**
+     * @return Closure(mixed, mixed): int
+     */
+    public function comparator(): Closure
+    {
+        return match ($this) {
+            NaturalOrder::NATIVE,
+            NaturalOrder::SPACESHIP  => static fn(mixed $first, mixed $second): int => ($first <=> $second),
+            NaturalOrder::COMPARE_TO => static fn(object $first, object $second): int
+                => ($first->compareTo($second) <=> 0),
+            NaturalOrder::ENUM_VALUE => static fn(BackedEnum $first, BackedEnum $second): int
+                => ($first->value <=> $second->value)
         };
     }
 }

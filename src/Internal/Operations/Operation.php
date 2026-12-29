@@ -7,16 +7,11 @@ namespace TinyBlocks\Collection\Internal\Operations;
 use Generator;
 
 /**
- * Represents a single processing stage in a collection pipeline.
+ * Represents a single processing stage of a collection.
  *
- * Each operation encapsulates a discrete transformation that receives
- * a stream of elements and produces a new stream. Operations are
- * designed to be composed sequentially, forming a pipeline where
- * the output of one stage feeds into the next.
- *
- * Implementations must be stateless relative to the input stream,
- * meaning they should not retain references to previously seen elements
- * unless the nature of the operation requires it (e.g., sorting).
+ * Each operation has two forms, whose elements, keys, and order of the closures are the same. Streaming holds one
+ * element at a time, unless the operation needs all of them, as sorting does. Collecting puts the result directly in
+ * an array, which is faster when nothing else follows.
  *
  * @template TKey of int|string
  * @template TValue
@@ -24,14 +19,18 @@ use Generator;
 interface Operation
 {
     /**
-     * Processes the given elements and yields the resulting stream.
+     * Processes the given elements on demand and yields the result.
      *
-     * The operation consumes elements on demand from the input iterable
-     * and produces transformed elements through a generator, preserving
-     * lazy evaluation semantics across the pipeline.
-     *
-     * @param iterable<TKey, TValue> $elements The input stream of elements to process.
+     * @param iterable<TKey, TValue> $elements The elements to process.
      * @return Generator<TKey, TValue> A generator yielding the processed elements.
      */
     public function apply(iterable $elements): Generator;
+
+    /**
+     * Processes the given elements and returns the result in memory.
+     *
+     * @param iterable<TKey, TValue> $elements The elements to process. No key repeats.
+     * @return array<TKey, TValue> The processed elements.
+     */
+    public function collect(iterable $elements): array;
 }
