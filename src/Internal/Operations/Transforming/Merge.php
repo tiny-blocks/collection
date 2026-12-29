@@ -5,19 +5,26 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use ReflectionMethod;
+use TinyBlocks\Collection\Collection;
+use TinyBlocks\Collection\Internal\Operations\Fusible;
 use TinyBlocks\Collection\Internal\Operations\Operands;
-use TinyBlocks\Collection\Internal\Operations\Repeatable;
+use TinyBlocks\Collection\Internal\Operations\Operation;
 
-final readonly class Merge implements Collecting, Repeatable
+use function is_array;
+use function is_null;
+
+final readonly class Merge implements Fusible
 {
     private function __construct(private Operands $others)
     {
     }
 
-    public static function with(iterable $other): Merge
+    public static function with(iterable $other, ?array $settled): Merge
     {
-        return new Merge(others: Operands::from(values: [$other]));
+        $isAsIterated = !is_null($settled) && new ReflectionMethod($other, 'getIterator')->class === Collection::class;
+
+        return new Merge(others: Operands::from(values: [$isAsIterated ? $settled : $other]));
     }
 
     public function apply(iterable $elements): Generator
@@ -29,26 +36,31 @@ final readonly class Merge implements Collecting, Repeatable
         }
     }
 
+    public function absorbs(Operation $operation): bool
+    {
+        return $operation instanceof Merge;
+    }
+
     public function collect(iterable $elements): array
     {
-        $collected = iterator_to_array($elements, false);
+        $sources = [$elements, ...$this->others->values()];
 
-        foreach ($this->others->values() as $source) {
-            foreach ($source as $value) {
-                $collected[] = $value;
-            }
+        return array_all($sources, static fn(iterable $source): bool => is_array($source))
+            ? array_merge(...array_map(array_values(...), $sources))
+            : iterator_to_array($this->apply(elements: $elements));
+    }
+
+    /**
+     * @param list<Merge> $operations
+     */
+    public function fusedWith(array $operations): Operation
+    {
+        $following = [];
+
+        foreach ($operations as $operation) {
+            $following[] = $operation->others;
         }
 
-        return $collected;
-    }
-
-    public function operands(): Operands
-    {
-        return $this->others;
-    }
-
-    public function extendedWith(Operands $operands): Merge
-    {
-        return new Merge(others: $this->others->followedBy(operands: $operands));
+        return new Merge(others: $this->others->followedBy(...$following));
     }
 }

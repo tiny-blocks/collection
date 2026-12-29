@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations\Transforming\Slicing;
 
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Operation;
 
-/**
- * @implements Operation<int|string, mixed>
- */
-final readonly class TakeFirst implements Operation
+final readonly class TakeFirst
 {
     public function __construct(private int $count)
     {
     }
 
+    /**
+     * @param iterable<int|string, mixed> $elements
+     * @return Generator<int|string, mixed>
+     */
     public function apply(iterable $elements): Generator
     {
         $taken = 0;

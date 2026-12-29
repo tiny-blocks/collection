@@ -36,6 +36,18 @@ final class CollectionSerializationTest extends TestCase
         self::assertSame(['a' => [1], 'b' => [2]], $actual->elements());
     }
 
+    public function testSerializeWhenLazyAndPendingThenOperationsRunAfterwards(): void
+    {
+        /** @Given a lazy collection with operations that were not run yet */
+        $collection = Collection::createLazyFrom(elements: ['a' => 3, 'b' => 1])->add(2)->remove(element: 1);
+
+        /** @When it is serialized and read back */
+        $actual = unserialize(serialize($collection));
+
+        /** @Then the elements are the ones of the original */
+        self::assertSame([0 => 3, 2 => 2], $actual->elements());
+    }
+
     #[DataProvider('pendingOperationsOfEarlierVersionsDataProvider')]
     public function testUnserializeWhenEarlierVersionLeftAnOperationPendingThenItRuns(
         string $payload,

@@ -6,10 +6,12 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Bulk;
+use TinyBlocks\Collection\Internal\Operations\Fusible;
 use TinyBlocks\Collection\Internal\Operations\Operands;
-use TinyBlocks\Collection\Internal\Operations\Repeatable;
+use TinyBlocks\Collection\Internal\Operations\Operation;
+use TinyBlocks\Collection\Internal\Operations\Values;
 
-final readonly class Add implements Bulk, Repeatable
+final readonly class Add implements Bulk, Fusible
 {
     private function __construct(private Operands $newElements)
     {
@@ -31,18 +33,27 @@ final readonly class Add implements Bulk, Repeatable
         }
     }
 
-    public function operands(): Operands
+    public function absorbs(Operation $operation): bool
     {
-        return $this->newElements;
+        return $operation instanceof Add;
     }
 
-    public function applyToAll(array $elements): array
+    public function collect(iterable $elements): array
     {
-        return array_merge(array_values($elements), $this->newElements->values());
+        return array_merge(Values::of(elements: $elements), $this->newElements->values());
     }
 
-    public function extendedWith(Operands $operands): Add
+    /**
+     * @param list<Add> $operations
+     */
+    public function fusedWith(array $operations): Operation
     {
-        return new Add(newElements: $this->newElements->followedBy(operands: $operands));
+        $following = [];
+
+        foreach ($operations as $operation) {
+            $following[] = $operation->newElements;
+        }
+
+        return new Add(newElements: $this->newElements->followedBy(...$following));
     }
 }

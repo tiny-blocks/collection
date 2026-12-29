@@ -6,6 +6,8 @@ namespace TinyBlocks\Collection\Internal;
 
 use Closure;
 use Generator;
+use NoRewindIterator;
+use PDOStatement;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 use TinyBlocks\Collection\Internal\Replaying\ReplayableGenerator;
 
@@ -29,10 +31,13 @@ final readonly class LazyPipeline implements Pipeline
      */
     public static function from(iterable $source): LazyPipeline
     {
+        $isReadOnce = $source instanceof PDOStatement || $source instanceof NoRewindIterator;
+        $elements = $isReadOnce ? (static fn(): Generator => yield from $source)() : $source;
+
         return new LazyPipeline(
-            source: $source instanceof Generator
-                ? ReplayableGenerator::from(generator: $source)->elements(...)
-                : $source,
+            source: $elements instanceof Generator
+                ? ReplayableGenerator::from(generator: $elements)->elements(...)
+                : $elements,
             stages: []
         );
     }
@@ -47,76 +52,34 @@ final readonly class LazyPipeline implements Pipeline
         return new LazyPipeline(source: $factory, stages: []);
     }
 
-    public function last(mixed $defaultValueIfNotFound): mixed
-    {
-        $last = $defaultValueIfNotFound;
-
-        foreach ($this->process() as $element) {
-            $last = $element;
-        }
-
-        return $last;
-    }
-
     public function pipe(Operation $operation): Pipeline
     {
         return new LazyPipeline(
             source: $this->source,
-            stages: Stages::of(operations: $this->stages)->followedBy(operation: $operation)->operations
+            stages: Stages::followedBy(stages: $this->stages, operation: $operation)
         );
     }
 
-    public function count(): int
+    public function settled(): ?array
     {
-        return iterator_count($this->process());
+        return null;
     }
 
-    public function first(mixed $defaultValueIfNotFound): mixed
-    {
-        foreach ($this->process() as $element) {
-            return $element;
-        }
-
-        return $defaultValueIfNotFound;
-    }
-
-    public function getBy(int $index, mixed $defaultValueIfNotFound): mixed
-    {
-        if ($index < 0) {
-            return $defaultValueIfNotFound;
-        }
-
-        $position = 0;
-
-        foreach ($this->process() as $element) {
-            if ($position++ === $index) {
-                return $element;
-            }
-        }
-
-        return $defaultValueIfNotFound;
-    }
-
-    public function isEmpty(): bool
-    {
-        return !$this->process()->valid();
-    }
-
-    public function process(): Generator
+    public function elements(): Generator
     {
         /** @var iterable<int|string, TValue> $elements */
         $elements = $this->source instanceof Closure
             ? ($this->source)()
             : $this->source;
 
-        /** @var iterable<int, TValue> $result */
-        $result = Stages::of(operations: $this->stages)->streamFrom(source: $elements);
+        /** @var iterable<int|string, TValue> $result */
+        $result = Stages::stream(source: $elements, stages: $this->stages);
 
         yield from $result;
     }
 
-    public function elements(): Generator
+    public function iterator(): Generator
     {
-        return $this->process();
+        return $this->elements();
     }
 }

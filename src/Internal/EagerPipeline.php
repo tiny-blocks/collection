@@ -4,97 +4,102 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Collection\Internal;
 
-use Closure;
 use Generator;
-use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\Internal\Operations\Operation;
+
+use function is_null;
 
 /**
  * @template TValue
  * @implements Pipeline<TValue>
  */
-final readonly class EagerPipeline implements Pipeline
+final class EagerPipeline implements Pipeline
 {
+    private const string SERIALIZED_KEY = "\0" . self::class . "\0materialization";
+
+    /** @var array<int|string, TValue> */
+    private array $source = [];
+
+    /** @var list<Operation<int|string, mixed>> */
+    private array $stages = [];
+
+    /** @var Materialization<TValue>|null */
+    private ?Materialization $materialization = null;
+
     /**
-     * @param Materialization<TValue> $materialization
+     * @param array<int|string, TValue> $source
+     * @param list<Operation<int|string, mixed>> $stages
      */
-    private function __construct(private Materialization $materialization)
+    private function __construct(array $source, array $stages)
     {
+        $this->source = $source;
+        $this->stages = $stages;
     }
 
     /**
      * @template TElement
-     * @param iterable<TElement> $source
+     * @param array<int|string, TElement> $elements
      * @return EagerPipeline<TElement>
      */
-    public static function from(iterable $source): EagerPipeline
+    public static function from(array $elements): EagerPipeline
     {
-        /** @var array<int|string, TElement> $elements */
-        $elements = $source instanceof Collection ? $source->elements() : iterator_to_array($source);
-
-        return new EagerPipeline(materialization: Materialization::from(source: $elements));
-    }
-
-    /**
-     * @template TElement
-     * @param Closure(): iterable<TElement> $factory
-     * @return EagerPipeline<TElement>
-     */
-    public static function fromClosure(Closure $factory): EagerPipeline
-    {
-        return EagerPipeline::from(source: $factory());
-    }
-
-    public function last(mixed $defaultValueIfNotFound): mixed
-    {
-        $elements = $this->materialization->elements();
-
-        return $elements === []
-            ? $defaultValueIfNotFound
-            : $elements[array_key_last($elements)];
+        return new EagerPipeline(source: $elements, stages: []);
     }
 
     public function pipe(Operation $operation): Pipeline
     {
-        return new EagerPipeline(materialization: $this->materialization->withStage(operation: $operation));
+        $this->restore();
+
+        return new EagerPipeline(
+            source: $this->source,
+            stages: Stages::followedBy(stages: $this->stages, operation: $operation)
+        );
     }
 
-    public function count(): int
+    private function restore(): void
     {
-        return count($this->materialization->elements());
+        if (is_null($this->materialization)) {
+            return;
+        }
+
+        $this->source = $this->materialization->elements();
+        $this->stages = $this->materialization->stages();
+        $this->materialization = null;
     }
 
-    public function first(mixed $defaultValueIfNotFound): mixed
+    public function settled(): ?array
     {
-        $elements = $this->materialization->elements();
+        $this->restore();
 
-        return $elements === []
-            ? $defaultValueIfNotFound
-            : $elements[array_key_first($elements)];
-    }
-
-    public function getBy(int $index, mixed $defaultValueIfNotFound): mixed
-    {
-        $found = $index < 0 ? [] : array_slice($this->materialization->elements(), $index, 1);
-
-        return $found === [] ? $defaultValueIfNotFound : array_last($found);
-    }
-
-    public function isEmpty(): bool
-    {
-        return $this->materialization->elements() === [];
-    }
-
-    public function process(): Generator
-    {
-        /** @var array<int, TValue> $elements */
-        $elements = $this->materialization->elements();
-
-        yield from $elements;
+        return $this->stages === [] ? $this->source : null;
     }
 
     public function elements(): array
     {
-        return $this->materialization->elements();
+        $this->restore();
+
+        if ($this->stages !== []) {
+            /** @var array<int|string, TValue> $collected */
+            $collected = Stages::collect(source: $this->source, stages: $this->stages);
+            $this->source = $collected;
+            $this->stages = [];
+        }
+
+        return $this->source;
+    }
+
+    public function iterator(): Generator
+    {
+        yield from $this->elements();
+    }
+
+    public function __wakeup(): void
+    {
+        $this->restore();
+    }
+
+    public function __serialize(): array
+    {
+        return [self::SERIALIZED_KEY => Materialization::from(elements: $this->elements())];
     }
 }

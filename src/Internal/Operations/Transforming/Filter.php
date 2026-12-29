@@ -6,32 +6,34 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Closure;
 use Generator;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use TinyBlocks\Collection\Internal\Operations\Elementwise;
 
-final readonly class Filter implements Collecting
+use function count;
+use function is_null;
+
+/**
+ * @implements Elementwise<int|string, mixed>
+ */
+final readonly class Filter implements Elementwise
 {
-    private function __construct(private Closure $predicate)
-    {
-    }
+    use ElementwiseFusion;
 
-    public static function matching(?Closure ...$predicates): Filter
+    /**
+     * @param array<int|string, Closure|null> $predicates
+     */
+    public function __construct(private array $predicates)
     {
-        $declared = array_filter($predicates);
-        $first = $declared === []
-            ? static fn(mixed $value, mixed $key): bool => (bool)$value
-            : array_shift($declared);
-
-        return new Filter(predicate: $declared === [] ? $first : array_reduce(
-            $declared,
-            static fn(Closure $carry, Closure $predicate): Closure
-                => static fn(mixed $value, mixed $key): bool => $carry($value, $key) && $predicate($value, $key),
-            $first
-        ));
     }
 
     public function apply(iterable $elements): Generator
     {
-        $predicate = $this->predicate;
+        $steps = $this->steps();
+
+        if (count($steps) !== 1) {
+            return yield from Fused::from(operations: [$this])->apply(elements: $elements);
+        }
+
+        $predicate = $steps[0][0];
 
         foreach ($elements as $key => $value) {
             if ($predicate($value, $key)) {
@@ -40,10 +42,29 @@ final readonly class Filter implements Collecting
         }
     }
 
+    public function steps(): array
+    {
+        $steps = [];
+
+        foreach ($this->predicates as $predicate) {
+            if (!is_null($predicate)) {
+                $steps[] = [$predicate, true];
+            }
+        }
+
+        return $steps === [] ? [[static fn(mixed $value, mixed $key): bool => (bool)$value, true]] : $steps;
+    }
+
     public function collect(iterable $elements): array
     {
+        $steps = $this->steps();
+
+        if (count($steps) !== 1) {
+            return Fused::from(operations: [$this])->collect(elements: $elements);
+        }
+
         $collected = [];
-        $predicate = $this->predicate;
+        $predicate = $steps[0][0];
 
         foreach ($elements as $key => $value) {
             if ($predicate($value, $key)) {

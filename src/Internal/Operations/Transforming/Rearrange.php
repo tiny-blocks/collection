@@ -12,6 +12,9 @@ use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\NaturalRankin
 use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\Ranking;
 use TinyBlocks\Collection\Order;
 
+use function is_array;
+use function is_null;
+
 final readonly class Rearrange implements Bulk
 {
     private function __construct(private Order $order, private Ranking $ranking)
@@ -48,15 +51,15 @@ final readonly class Rearrange implements Bulk
         }
     }
 
-    public function applyToAll(array $elements): array
+    public function collect(iterable $elements): array
     {
-        $arranged = $elements;
+        $arranged = is_array($elements) ? $elements : iterator_to_array($elements);
 
         match ($this->order) {
             Order::ASCENDING_KEY    => ksort($arranged),
             Order::DESCENDING_KEY   => krsort($arranged),
-            Order::ASCENDING_VALUE  => $arranged = $this->ranking->ascending(values: $elements),
-            Order::DESCENDING_VALUE => $arranged = $this->ranking->descending(values: $elements)
+            Order::ASCENDING_VALUE  => $arranged = $this->ranking->ascending(values: $arranged),
+            Order::DESCENDING_VALUE => $arranged = $this->ranking->descending(values: $arranged)
         };
 
         return $arranged;

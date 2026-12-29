@@ -12,6 +12,7 @@ use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Mapper\ScalarCodec;
 
+use function is_array;
 use function is_null;
 use function is_scalar;
 
@@ -20,6 +21,8 @@ use function is_scalar;
  */
 final readonly class Serialization implements IteratorAggregate
 {
+    private const int ENCODE_FLAGS = (JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+
     private function __construct(private array|Generator $elements)
     {
     }
@@ -36,14 +39,34 @@ final readonly class Serialization implements IteratorAggregate
             return new Serialization(elements: iterator_to_array($elements, false));
         }
 
-        $hasCodec = new ReflectionClass($collection)->getAttributes(ScalarCodec::class) !== [];
+        $hasCodec = $collection::class !== Collection::class
+            && new ReflectionClass($collection)->getAttributes(ScalarCodec::class) !== [];
 
         return new Serialization(elements: $hasCodec ? Mapper::create()->toArray(source: $collection) : $elements);
     }
 
     public function toJson(): string
     {
-        return Mapper::create()->toJson(source: $this);
+        $json = $this->isPlain() ? json_encode($this->elements, self::ENCODE_FLAGS) : false;
+
+        return $json === false ? Mapper::create()->toJson(source: $this) : $json;
+    }
+
+    public function isPlain(): bool
+    {
+        if (!is_array($this->elements)) {
+            return false;
+        }
+
+        foreach ($this->elements as $element) {
+            if (is_scalar($element) || is_null($element)) {
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     public function toArray(): array

@@ -66,12 +66,12 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
      *
      * Elements are processed on-demand through generators, consuming memory only as each element is yielded.
      *
-     * A generator can be read only once, so a terminal call that goes past its first element consumes it, and the
-     * next one raises `GeneratorAlreadyRead`. Comparing the collection, or hashing it, keeps in memory what
-     * was read from the generator, and the elements remain available.
+     * A generator, a `PDOStatement`, and a `NoRewindIterator` can be read only once, so a terminal call that goes past
+     * the first element consumes the source, and the next one raises `GeneratorAlreadyRead`. Comparing the collection,
+     * or hashing it, keeps in memory what was read, and the elements remain available.
      *
-     * A `PDOStatement` does not fail when it is read again. It gives only the rows that are left, even after
-     * `isEmpty` or `first`. Use {@see Collectible::createLazyFromClosure()} with a closure that runs the query.
+     * Executing the statement again does not renew the collection. Use {@see Collectible::createLazyFromClosure()}
+     * with a closure that runs the query.
      *
      * O(1) time, O(1) space. Stores a reference to the iterable without iterating.
      *

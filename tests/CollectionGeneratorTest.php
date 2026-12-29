@@ -176,7 +176,7 @@ final class CollectionGeneratorTest extends TestCase
 
         /** @Then an exception indicates that the first elements are gone */
         $this->expectException(GeneratorAlreadyRead::class);
-        $this->expectExceptionMessage('A generator can be read only once.');
+        $this->expectExceptionMessage('The source of the collection can be read only once.');
 
         /** @When reading the elements */
         $collection->elements();

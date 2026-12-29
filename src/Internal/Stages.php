@@ -5,66 +5,100 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal;
 
 use TinyBlocks\Collection\Internal\Operations\Bulk;
-use TinyBlocks\Collection\Internal\Operations\Collecting;
+use TinyBlocks\Collection\Internal\Operations\Elementwise;
+use TinyBlocks\Collection\Internal\Operations\Fusible;
 use TinyBlocks\Collection\Internal\Operations\Operation;
-use TinyBlocks\Collection\Internal\Operations\Repeatable;
 
-final readonly class Stages
+use function is_array;
+
+final class Stages
 {
-    /**
-     * @param list<Operation<int|string, mixed>> $operations
-     */
-    private function __construct(public array $operations)
+    private function __construct()
     {
     }
 
     /**
-     * @param list<Operation<int|string, mixed>> $operations
+     * @param non-empty-list<Operation<int|string, mixed>> $stages
+     * @return non-empty-list<Operation<int|string, mixed>>
      */
-    public static function of(array $operations): Stages
+    public static function fused(array $stages): array
     {
-        return new Stages(operations: $operations);
+        $run = [];
+        $fused = [];
+        $first = array_shift($stages);
+
+        foreach ($stages as $stage) {
+            $isAbsorbed = $first instanceof Fusible && $first->absorbs(operation: $stage);
+
+            if ($isAbsorbed) {
+                $run[] = $stage;
+            } else {
+                $fused[] = Stages::joined(run: $run, first: $first);
+                $run = [];
+                $first = $stage;
+            }
+        }
+
+        return [...$fused, Stages::joined(run: $run, first: $first)];
     }
 
     /**
-     * @param Operation<int|string, mixed> $operation
+     * @param list<Operation<int|string, mixed>> $run
+     * @param Operation<int|string, mixed> $first
+     * @return Operation<int|string, mixed>
      */
-    public function followedBy(Operation $operation): Stages
+    private static function joined(array $run, Operation $first): Operation
     {
-        $latest = array_last($this->operations);
-        $isRepetition = $latest instanceof Repeatable
-            && $operation instanceof Repeatable
-            && $latest::class === $operation::class;
-
-        return new Stages(operations: $isRepetition
-            ? [...array_slice($this->operations, 0, -1), $latest->extendedWith(operands: $operation->operands())]
-            : [...$this->operations, $operation]);
+        return $first instanceof Fusible && $run !== [] ? $first->fusedWith(operations: $run) : $first;
     }
 
-    public function streamFrom(iterable $source): iterable
+    /**
+     * @param list<Operation<int|string, mixed>> $stages
+     */
+    public static function stream(iterable $source, array $stages): iterable
     {
         $elements = $source;
+        $fused = $stages === [] ? [] : Stages::fused(stages: $stages);
 
-        foreach ($this->operations as $operation) {
-            $elements = $operation->apply(elements: $elements);
+        foreach ($fused as $stage) {
+            $elements = $stage->apply(elements: $elements);
         }
 
         return $elements;
     }
 
-    public function materializeFrom(array $source): array
+    /**
+     * @param non-empty-list<Operation<int|string, mixed>> $stages
+     */
+    public static function collect(array $source, array $stages): array
     {
+        $fused = Stages::fused(stages: $stages);
+        $last = array_pop($fused);
         $elements = $source;
-        $last = array_key_last($this->operations);
 
-        foreach ($this->operations as $position => $operation) {
-            $elements = match (true) {
-                is_array($elements) && $operation instanceof Bulk       => $operation->applyToAll(elements: $elements),
-                $position === $last && $operation instanceof Collecting => $operation->collect(elements: $elements),
-                default                                                 => $operation->apply(elements: $elements)
-            };
+        foreach ($fused as $stage) {
+            $elements = is_array($elements) && $stage instanceof Bulk
+                ? $stage->collect(elements: $elements)
+                : $stage->apply(elements: $elements);
         }
 
-        return is_array($elements) ? $elements : iterator_to_array($elements);
+        return $last->collect(elements: $elements);
+    }
+
+    /**
+     * @param list<Operation<int|string, mixed>> $stages
+     * @param Operation<int|string, mixed> $operation
+     * @return non-empty-list<Operation<int|string, mixed>>
+     */
+    public static function followedBy(array $stages, Operation $operation): array
+    {
+        $latest = array_last($stages);
+        $isRepetition = $latest instanceof Fusible
+            && !$latest instanceof Elementwise
+            && $latest->absorbs(operation: $operation);
+
+        return $isRepetition
+            ? [...array_slice($stages, 0, -1), $latest->fusedWith(operations: [$operation])]
+            : [...$stages, $operation];
     }
 }

@@ -31,6 +31,9 @@ parameters:
           path: src/Internal/LazyPipeline.php
         - identifier: return.type
           path: src/Internal/LazyPipeline.php
+        # Only the native `unserialize` assigns the materialization, from the payload.
+        - identifier: property.unusedType
+          path: src/Internal/EagerPipeline.php
         # src/Internal/ operations and resolvers carry no PHPDoc per php-library-code-style.md.
         # Their iterable value types and mixed-origin argument types cannot be annotated in
         # code (the generics carve-out covers only template type parameters, which these
@@ -57,23 +60,29 @@ parameters:
           path: src/Internal/Operations/Transforming/Add.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Operands.php
-        - identifier: argument.type
-          path: src/Internal/Operations/Operands.php
-        - identifier: missingType.generics
-          path: src/Internal/Operations/Transforming/Filter.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/FlatMap.php
+        # A stage absorbs only operations that can be fused with it, which the analyzer cannot follow.
+        - identifier: argument.type
+          path: src/Internal/Operations/Transforming/ElementwiseFusion.php
+        # A closure can receive the key by reference, so its type is not known after the call.
+        - identifier: generator.keyType
+          path: src/Internal/Operations/Transforming/Fused.php
+        - identifier: offsetAccess.invalidOffset
+          path: src/Internal/Operations/Transforming/Fused.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/GroupInto.php
         - identifier: offsetAccess.invalidOffset
           path: src/Internal/Operations/Transforming/GroupInto.php
-        - identifier: missingType.generics
-          path: src/Internal/Operations/Transforming/Map.php
+        - identifier: argument.type
+          path: src/Internal/Operations/Transforming/KeyInto.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Merge.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Merge.php
         - identifier: foreach.nonIterable
+          path: src/Internal/Operations/Transforming/Merge.php
+        - identifier: argument.type
           path: src/Internal/Operations/Transforming/Merge.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/Rearrange.php
@@ -86,6 +95,8 @@ parameters:
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
         - identifier: method.notFound
+          path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
+        - identifier: return.type
           path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Ranking/NativeRanking.php
@@ -171,6 +182,12 @@ parameters:
           path: tests/EagerCollectionTest.php
         - identifier: property.nonObject
           path: tests/LazyCollectionTest.php
+        - identifier: missingType.iterableValue
+          path: tests/Models/Playlist.php
+        - identifier: missingType.generics
+          path: tests/Models/Track.php
+        - identifier: missingType.iterableValue
+          path: tests/Models/Track.php
         - identifier: missingType.generics
           path: tests/Models/Products.php
         - identifier: missingType.iterableValue
@@ -187,12 +204,16 @@ parameters:
           paths:
             - tests/CollectionConversionTest.php
             - tests/CollectionEqualityTest.php
+            - tests/CollectionFusionTest.php
             - tests/CollectionHashTest.php
             - tests/CollectionPositionTest.php
             - tests/CollectionPredicateTest.php
             - tests/CollectionRepetitionTest.php
+            - tests/CollectionSelectionTest.php
             - tests/CollectionSerializationTest.php
             - tests/CollectionSortingTest.php
+            - tests/CollectionLifecycleTest.php
+            - tests/InternalCostTest.php
         - identifier: missingType.generics
           paths:
             - tests/CollectionConversionTest.php
@@ -202,6 +223,18 @@ parameters:
           path: tests/CollectionGeneratorTest.php
         - identifier: property.nonObject
           path: tests/CollectionEqualityTest.php
+        - identifier: argument.type
+          path: tests/CollectionFusionTest.php
+        - identifier: method.nonObject
+          path: tests/CollectionFusionTest.php
+        - identifier: method.nonObject
+          path: tests/CollectionSelectionTest.php
         - identifier: method.nonObject
           path: tests/CollectionSerializationTest.php
+        - identifier: method.nonObject
+          path: tests/CollectionLifecycleTest.php
+        - identifier: property.nonObject
+          path: tests/CollectionLifecycleTest.php
+        - identifier: argument.type
+          path: tests/CollectionLifecycleTest.php
     reportUnmatchedIgnoredErrors: true

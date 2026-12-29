@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace TinyBlocks\Collection\Internal\Operations;
 
 /**
- * Represents an operation with a cheaper form for elements that are already in memory.
+ * Represents an operation that can collect before the ones that follow it run, when its elements are in memory.
  *
- * The result is the same as streaming, so the choice between both forms is only a matter of speed.
+ * It is the case of an operation that has no closure of its own to interleave with the others, or that needs all the
+ * elements anyway.
  *
  * @template TKey of int|string
  * @template TValue
@@ -15,11 +16,4 @@ namespace TinyBlocks\Collection\Internal\Operations;
  */
 interface Bulk extends Operation
 {
-    /**
-     * Processes all the given elements at once.
-     *
-     * @param array<TKey, TValue> $elements The elements to process.
-     * @return array<TKey, TValue> The processed elements.
-     */
-    public function applyToAll(array $elements): array;
 }

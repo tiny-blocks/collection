@@ -6,15 +6,17 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming\Ranking;
 
 use DateTimeInterface;
 
+use function is_float;
+use function is_scalar;
+
 final readonly class NativeRanking implements Ranking
 {
     public static function isTotalFor(array $values): bool
     {
         foreach ($values as $value) {
             $isOrdered = match (true) {
-                is_float($value)                    => !is_nan($value),
-                $value instanceof DateTimeInterface => true,
-                default                             => is_scalar(($value ?? ''))
+                is_float($value) => !is_nan($value),
+                default          => is_scalar(($value ?? '')) || $value instanceof DateTimeInterface
             };
 
             if (!$isOrdered) {
