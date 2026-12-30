@@ -93,7 +93,7 @@ interface Collectible extends Countable, IteratorAggregate, IterableMappable
     /**
      * Creates a collection using eager evaluation from a closure that produces an iterable.
      *
-     * The closure is invoked once at creation time and its result is materialized immediately
+     * The closure is invoked once at creation time, and its result is materialized immediately
      * into an array, enabling the fused-pass cache on the first terminal access. Elements that share a key are
      * reduced to the last one of them, as in {@see Collectible::createFrom()}.
      *

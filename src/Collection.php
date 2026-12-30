@@ -11,6 +11,7 @@ use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\EagerPipeline;
 use TinyBlocks\Collection\Internal\Elements;
 use TinyBlocks\Collection\Internal\Hashing\Fingerprint;
+use TinyBlocks\Collection\Internal\JsonBehavior;
 use TinyBlocks\Collection\Internal\LazyPipeline;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Each;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Equality;
@@ -47,11 +48,18 @@ use function is_object;
  * <p>A subclass gives methods to a list of elements. Give it methods only. Every operation returns a new
  * collection, so a property of the subclass is not kept, and a constructor of its own is not supported.</p>
  *
+ * <p>The native <code>json_encode</code> writes each element as it writes it alone, so the JSON can differ from
+ * {@see Collection::toJson()}, which serializes the elements. As there, keys that are not a list give an object, and
+ * {@see Collection::discardingKeys()} gives a list. Encoding reads the collection, so a lazy one over a source that is
+ * read only once cannot be read again.</p>
+ *
  * @template-covariant TValue
  * @implements Collectible<TValue>
  */
 class Collection implements Collectible, JsonSerializable
 {
+    use JsonBehavior;
+
     /** @param Pipeline<TValue> $pipeline */
     private function __construct(private readonly Pipeline $pipeline)
     {
@@ -392,20 +400,6 @@ class Collection implements Collectible, JsonSerializable
     public function joinToString(string $separator): string
     {
         return Join::elements(elements: $this->pipeline->elements(), separator: $separator);
-    }
-
-    /**
-     * Returns the elements for the native <code>json_encode</code>, which writes each one as it writes it alone.
-     *
-     * <p>The JSON can differ from {@see Collection::toJson()}, which serializes the elements. As there, keys that are
-     * not a list give an object, and {@see Collection::discardingKeys()} gives a list. Encoding reads the collection,
-     * so a lazy one over a source that is read only once cannot be read again.</p>
-     *
-     * @return mixed The elements, by key.
-     */
-    public function jsonSerialize(): mixed
-    {
-        return $this->elements();
     }
 
     /**

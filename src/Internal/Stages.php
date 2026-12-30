@@ -32,11 +32,12 @@ final class Stages
 
             if ($isAbsorbed) {
                 $run[] = $stage;
-            } else {
-                $fused[] = Stages::joined(run: $run, first: $first);
-                $run = [];
-                $first = $stage;
+                continue;
             }
+
+            $fused[] = Stages::joined(run: $run, first: $first);
+            $run = [];
+            $first = $stage;
         }
 
         return [...$fused, Stages::joined(run: $run, first: $first)];
