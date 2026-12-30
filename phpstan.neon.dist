@@ -214,6 +214,7 @@ parameters:
             - tests/Unit/CollectionSortingTest.php
             - tests/Unit/CollectionLifecycleTest.php
             - tests/Unit/InternalCostTest.php
+            - tests/Unit/KeyPreservationTest.php
         - identifier: missingType.generics
           paths:
             - tests/Unit/CollectionConversionTest.php

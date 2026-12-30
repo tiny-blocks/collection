@@ -35,7 +35,7 @@ final readonly class Serialization implements IteratorAggregate
         Collection $collection,
         KeyPreservation $keyPreservation
     ): Serialization {
-        if ($keyPreservation === KeyPreservation::DISCARD) {
+        if ($keyPreservation->discardsKeys()) {
             return new Serialization(elements: iterator_to_array($elements, false));
         }
 
