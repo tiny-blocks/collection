@@ -11,4 +11,14 @@ enum KeyPreservation
 {
     case DISCARD;
     case PRESERVE;
+
+    /**
+     * Tells whether the keys are replaced by consecutive integers starting at zero.
+     *
+     * @return bool True when the keys are discarded.
+     */
+    public function discardsKeys(): bool
+    {
+        return $this === KeyPreservation::DISCARD;
+    }
 }

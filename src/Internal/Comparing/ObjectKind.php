@@ -39,4 +39,9 @@ enum ObjectKind: string
             default                                                 => ObjectKind::PLAIN
         };
     }
+
+    public function isDate(): bool
+    {
+        return $this === ObjectKind::DATE;
+    }
 }

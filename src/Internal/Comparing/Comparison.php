@@ -38,8 +38,8 @@ final class Comparison
         $type = ObjectTypes::of(subject: $left);
 
         if ($left::class !== $right::class) {
-            return $type->kind === ObjectKind::DATE
-                && ObjectTypes::of(subject: $right)->kind === ObjectKind::DATE
+            return $type->kind->isDate()
+                && ObjectTypes::of(subject: $right)->kind->isDate()
                 && $left == $right;
         }
 

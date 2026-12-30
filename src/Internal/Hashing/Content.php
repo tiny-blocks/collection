@@ -31,7 +31,7 @@ final class Content
 
         $type = ObjectTypes::of(subject: $value);
 
-        yield $type->kind === ObjectKind::DATE ? DateTimeInterface::class : $value::class;
+        yield $type->kind->isDate() ? DateTimeInterface::class : $value::class;
         yield from match ($type->kind) {
             ObjectKind::DATE       => [DateTimeImmutable::createFromInterface($value)->format(self::MOMENT)],
             ObjectKind::ENUM       => [$value->name],
