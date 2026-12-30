@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Test\TinyBlocks\Collection;
+namespace Test\TinyBlocks\Collection\Unit;
 
 use Generator;
 use PHPUnit\Framework\TestCase;
@@ -643,7 +643,7 @@ final class LazyCollectionTest extends TestCase
         /** @When filtering with a single predicate that matches values below five */
         $actual = $collection->filter(predicates: static fn(int $value): bool => $value < 5);
 
-        /** @Then the falsy value matched by the predicate is kept and the non-matching value is dropped */
+        /** @Then the falsy value matched by the predicate is kept, and the non-matching value is dropped */
         self::assertSame([0, 1, 2], $actual->toArray(keyPreservation: KeyPreservation::DISCARD));
     }
 

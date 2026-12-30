@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Test\TinyBlocks\Collection;
+namespace Test\TinyBlocks\Collection\Unit;
 
 use DateTime;
 use DateTimeImmutable;
