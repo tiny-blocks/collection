@@ -173,15 +173,15 @@ parameters:
         # from Collection's generic element access (first, last, getBy, reduce, groupBy)
         # which returns mixed at the PHPStan level.
         - identifier: property.nonObject
-          path: tests/CollectionTest.php
+          path: tests/Unit/CollectionTest.php
         - identifier: argument.type
-          path: tests/CollectionTest.php
+          path: tests/Unit/CollectionTest.php
         - identifier: property.nonObject
-          path: tests/EagerCollectionTest.php
+          path: tests/Unit/EagerCollectionTest.php
         - identifier: argument.type
-          path: tests/EagerCollectionTest.php
+          path: tests/Unit/EagerCollectionTest.php
         - identifier: property.nonObject
-          path: tests/LazyCollectionTest.php
+          path: tests/Unit/LazyCollectionTest.php
         - identifier: missingType.iterableValue
           path: tests/Models/Playlist.php
         - identifier: missingType.generics
@@ -202,39 +202,39 @@ parameters:
         # callbacks are narrower than what a collection of mixed promises. Suppressed by identifier.
         - identifier: missingType.iterableValue
           paths:
-            - tests/CollectionConversionTest.php
-            - tests/CollectionEqualityTest.php
-            - tests/CollectionFusionTest.php
-            - tests/CollectionHashTest.php
-            - tests/CollectionPositionTest.php
-            - tests/CollectionPredicateTest.php
-            - tests/CollectionRepetitionTest.php
-            - tests/CollectionSelectionTest.php
-            - tests/CollectionSerializationTest.php
-            - tests/CollectionSortingTest.php
-            - tests/CollectionLifecycleTest.php
-            - tests/InternalCostTest.php
+            - tests/Unit/CollectionConversionTest.php
+            - tests/Unit/CollectionEqualityTest.php
+            - tests/Unit/CollectionFusionTest.php
+            - tests/Unit/CollectionHashTest.php
+            - tests/Unit/CollectionPositionTest.php
+            - tests/Unit/CollectionPredicateTest.php
+            - tests/Unit/CollectionRepetitionTest.php
+            - tests/Unit/CollectionSelectionTest.php
+            - tests/Unit/CollectionSerializationTest.php
+            - tests/Unit/CollectionSortingTest.php
+            - tests/Unit/CollectionLifecycleTest.php
+            - tests/Unit/InternalCostTest.php
         - identifier: missingType.generics
           paths:
-            - tests/CollectionConversionTest.php
-            - tests/CollectionPositionTest.php
-            - tests/CollectionRepetitionTest.php
+            - tests/Unit/CollectionConversionTest.php
+            - tests/Unit/CollectionPositionTest.php
+            - tests/Unit/CollectionRepetitionTest.php
         - identifier: argument.type
-          path: tests/CollectionGeneratorTest.php
+          path: tests/Unit/CollectionGeneratorTest.php
         - identifier: property.nonObject
-          path: tests/CollectionEqualityTest.php
+          path: tests/Unit/CollectionEqualityTest.php
         - identifier: argument.type
-          path: tests/CollectionFusionTest.php
+          path: tests/Unit/CollectionFusionTest.php
         - identifier: method.nonObject
-          path: tests/CollectionFusionTest.php
+          path: tests/Unit/CollectionFusionTest.php
         - identifier: method.nonObject
-          path: tests/CollectionSelectionTest.php
+          path: tests/Unit/CollectionSelectionTest.php
         - identifier: method.nonObject
-          path: tests/CollectionSerializationTest.php
+          path: tests/Unit/CollectionSerializationTest.php
         - identifier: method.nonObject
-          path: tests/CollectionLifecycleTest.php
+          path: tests/Unit/CollectionLifecycleTest.php
         - identifier: property.nonObject
-          path: tests/CollectionLifecycleTest.php
+          path: tests/Unit/CollectionLifecycleTest.php
         - identifier: argument.type
-          path: tests/CollectionLifecycleTest.php
+          path: tests/Unit/CollectionLifecycleTest.php
     reportUnmatchedIgnoredErrors: true
