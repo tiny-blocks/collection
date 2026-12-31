@@ -39,9 +39,6 @@ enum NaturalOrder: string
         };
     }
 
-    /**
-     * @return Closure(mixed, mixed): int
-     */
     public function comparator(): Closure
     {
         return match ($this) {

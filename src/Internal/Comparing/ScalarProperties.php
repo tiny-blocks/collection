@@ -12,9 +12,6 @@ final readonly class ScalarProperties
     {
     }
 
-    /**
-     * @param ReflectionClass<object> $class
-     */
     public static function declaredBy(ReflectionClass $class): ScalarProperties
     {
         $names = [];

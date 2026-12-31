@@ -8,9 +8,6 @@ use Closure;
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
-/**
- * @implements Operation<int|string, mixed>
- */
 final readonly class KeyInto implements Operation
 {
     private function __construct(private GroupInto $groups)

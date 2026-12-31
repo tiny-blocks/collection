@@ -6,43 +6,38 @@ namespace TinyBlocks\Collection\Internal;
 
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
-/**
- * @template TValue
- */
-final readonly class Materialization
+final class Materialization
 {
-    /**
-     * @param array<int|string, TValue>|null $cache
-     * @param array<int|string, TValue> $source
-     * @param list<Operation<int|string, mixed>> $stages
-     */
-    private function __construct(private ?array $cache, private array $source, private array $stages)
+    private array $source = [];
+
+    private array $stages = [];
+
+    public function __construct(public private(set) ?array $cache)
     {
     }
 
-    /**
-     * @template TElement
-     * @param array<int|string, TElement> $elements
-     * @return Materialization<TElement>
-     */
-    public static function from(array $elements): Materialization
+    public function settled(): ?array
     {
-        return new Materialization(cache: $elements, source: [], stages: []);
+        return $this->stages === [] ? ($this->cache ?? $this->source) : null;
     }
 
-    /**
-     * @return list<Operation<int|string, mixed>>
-     */
-    public function stages(): array
+    public function evaluated(): array
     {
-        return $this->stages;
+        $this->cache = $this->stages === []
+            ? $this->source
+            : Stages::collect(source: $this->source, stages: $this->stages);
+        $this->source = [];
+        $this->stages = [];
+
+        return $this->cache;
     }
 
-    /**
-     * @return array<int|string, TValue>
-     */
-    public function elements(): array
+    public function followedBy(Operation $operation): Materialization
     {
-        return ($this->cache ?? $this->source);
+        $pending = new Materialization(cache: null);
+        $pending->source = ($this->cache ?? $this->source);
+        $pending->stages = Stages::followedBy(stages: $this->stages, operation: $operation);
+
+        return $pending;
     }
 }

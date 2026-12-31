@@ -14,9 +14,6 @@ use function is_object;
 
 final class Occurrences
 {
-    /**
-     * @var array<string, non-empty-list<mixed>>
-     */
     private array $elements = [];
 
     public function isFirst(mixed $element): bool

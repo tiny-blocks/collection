@@ -7,9 +7,6 @@ namespace TinyBlocks\Collection\Internal\Replaying;
 use Generator;
 use IteratorAggregate;
 
-/**
- * @implements IteratorAggregate<int|string, mixed>
- */
 final readonly class BufferedElements implements IteratorAggregate
 {
     public function __construct(private int $start, private GeneratorBuffer $buffer)

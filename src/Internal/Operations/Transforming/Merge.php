@@ -6,6 +6,7 @@ namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
 use Generator;
 use ReflectionMethod;
+use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\Internal\Operations\Fusible;
 use TinyBlocks\Collection\Internal\Operations\Operands;
@@ -20,7 +21,7 @@ final readonly class Merge implements Fusible
     {
     }
 
-    public static function with(iterable $other, ?array $settled): Merge
+    public static function with(Collectible $other, ?array $settled): Merge
     {
         $isAsIterated = !is_null($settled) && new ReflectionMethod($other, 'getIterator')->class === Collection::class;
 
@@ -50,16 +51,9 @@ final readonly class Merge implements Fusible
             : iterator_to_array($this->apply(elements: $elements));
     }
 
-    /**
-     * @param list<Merge> $operations
-     */
     public function fusedWith(array $operations): Operation
     {
-        $following = [];
-
-        foreach ($operations as $operation) {
-            $following[] = $operation->others;
-        }
+        $following = array_map(static fn(Merge $operation): Operands => $operation->others, $operations);
 
         return new Merge(others: $this->others->followedBy(...$following));
     }

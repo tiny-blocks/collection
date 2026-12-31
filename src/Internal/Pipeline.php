@@ -18,12 +18,26 @@ use TinyBlocks\Collection\Internal\Operations\Operation;
 interface Pipeline
 {
     /**
+     * Returns the number of elements.
+     *
+     * @return int The number of elements, which a lazy pipeline reads all to find out.
+     */
+    public function size(): int;
+
+    /**
      * Returns the pipeline that runs one more operation.
      *
      * @param Operation<int|string, mixed> $operation The operation to run after the ones already here.
      * @return Pipeline<TValue> The pipeline that has it.
      */
     public function pipe(Operation $operation): Pipeline;
+
+    /**
+     * Tells whether there is no element.
+     *
+     * @return bool True when there is none. A lazy pipeline stops at the first one.
+     */
+    public function isEmpty(): bool;
 
     /**
      * Returns the elements when they are already in memory and no operation waits.

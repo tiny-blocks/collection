@@ -10,60 +10,21 @@ use TinyBlocks\Collection\Internal\Operations\Values;
 
 use function is_null;
 
-final class Extreme
+enum Extreme: int
 {
-    private const int LOWER = -1;
-    private const int HIGHER = 1;
+    case LOWEST = -1;
+    case HIGHEST = 1;
 
-    private function __construct()
+    public function among(iterable $elements, ?Closure $comparator, mixed $defaultValueIfNotFound): mixed
     {
-    }
-
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @param (Closure(mixed, mixed): int)|null $comparator
-     */
-    public static function lowest(iterable $elements, ?Closure $comparator, mixed $defaultValueIfNotFound): mixed
-    {
-        return Extreme::towards(
-            elements: $elements,
-            direction: self::LOWER,
-            comparator: $comparator,
-            defaultValueIfNotFound: $defaultValueIfNotFound
-        );
-    }
-
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @param (Closure(mixed, mixed): int)|null $comparator
-     */
-    public static function highest(iterable $elements, ?Closure $comparator, mixed $defaultValueIfNotFound): mixed
-    {
-        return Extreme::towards(
-            elements: $elements,
-            direction: self::HIGHER,
-            comparator: $comparator,
-            defaultValueIfNotFound: $defaultValueIfNotFound
-        );
-    }
-
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @param (Closure(mixed, mixed): int)|null $comparator
-     */
-    private static function towards(
-        iterable $elements,
-        int $direction,
-        ?Closure $comparator,
-        mixed $defaultValueIfNotFound
-    ): mixed {
         $values = is_null($comparator) ? Values::of(elements: $elements) : $elements;
         $compare = ($comparator ?? NaturalOrder::of(values: $values)->comparator());
+        $side = $this->value;
         $isFound = false;
         $extreme = $defaultValueIfNotFound;
 
         foreach ($values as $value) {
-            if (!$isFound || ($compare($value, $extreme) <=> 0) === $direction) {
+            if (!$isFound || ($compare($value, $extreme) <=> 0) === $side) {
                 $extreme = $value;
                 $isFound = true;
             }

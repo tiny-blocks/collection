@@ -10,12 +10,10 @@ use TinyBlocks\Collection\Internal\Operations\Bulk;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\DropLast;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\SkipFirst;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\TakeFirst;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Slicing\Window;
 
 use function is_array;
 
-/**
- * @implements Bulk<int|string, mixed>
- */
 final readonly class Segment implements Bulk
 {
     private const int UNLIMITED = -1;
@@ -49,46 +47,17 @@ final readonly class Segment implements Bulk
         };
     }
 
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @return array<int|string, mixed>
-     */
-    private function window(iterable $elements): array
-    {
-        $end = ($this->offset + $this->length);
-        $position = 0;
-        $collected = [];
-
-        foreach ($elements as $key => $value) {
-            if ($position++ >= $this->offset) {
-                $collected[$key] = $value;
-            }
-
-            if ($position >= $end) {
-                break;
-            }
-        }
-
-        return $collected;
-    }
-
     public function collect(iterable $elements): array
     {
         $length = $this->length === self::UNLIMITED ? null : $this->length;
 
         return is_array($elements)
             ? array_slice($elements, $this->offset, $length, true)
-            : $this->collectStreamed(elements: $elements);
-    }
-
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @return array<int|string, mixed>
-     */
-    private function collectStreamed(iterable $elements): array
-    {
-        return $this->length > 0
-            ? $this->window(elements: $elements)
-            : iterator_to_array($this->apply(elements: $elements));
+            : match ($this->length > 0) {
+                true  => new Window(end: ($this->offset + $this->length), offset: $this->offset)->collect(
+                    elements: $elements
+                ),
+                false => iterator_to_array($this->apply(elements: $elements))
+            };
     }
 }

@@ -6,7 +6,7 @@ namespace TinyBlocks\Collection\Internal;
 
 use Generator;
 use IteratorAggregate;
-use ReflectionClass;
+use ReflectionObject;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Mapper\Mapper;
@@ -16,9 +16,6 @@ use function is_array;
 use function is_null;
 use function is_scalar;
 
-/**
- * @implements IteratorAggregate<array-key, mixed>
- */
 final readonly class Serialization implements IteratorAggregate
 {
     private const int ENCODE_FLAGS = (JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
@@ -27,9 +24,6 @@ final readonly class Serialization implements IteratorAggregate
     {
     }
 
-    /**
-     * @param Collection<mixed> $collection
-     */
     public static function of(
         array|Generator $elements,
         Collection $collection,
@@ -40,7 +34,7 @@ final readonly class Serialization implements IteratorAggregate
         }
 
         $hasCodec = $collection::class !== Collection::class
-            && new ReflectionClass($collection)->getAttributes(ScalarCodec::class) !== [];
+            && new ReflectionObject($collection)->getAttributes(ScalarCodec::class) !== [];
 
         return new Serialization(elements: $hasCodec ? Mapper::create()->toArray(source: $collection) : $elements);
     }
