@@ -39,7 +39,6 @@
         "phpunit/phpunit": "^13.5",
         "slevomat/coding-standard": "^8.32",
         "squizlabs/php_codesniffer": "^4.0",
-        "symfony/console": "^8.2",
         "tiny-blocks/currency": "^3.0",
         "tiny-blocks/value-object": "^5.1"
     },
