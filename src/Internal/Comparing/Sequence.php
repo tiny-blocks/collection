@@ -15,9 +15,9 @@ final readonly class Sequence
     {
     }
 
-    public static function of(iterable $elements): Sequence
+    public static function of(array|object $elements): Sequence
     {
-        return new Sequence(elements: $elements);
+        return new Sequence(elements: is_iterable($elements) ? $elements : []);
     }
 
     public function holds(Sought $sought): bool
@@ -36,12 +36,12 @@ final readonly class Sequence
         yield from $this->elements;
     }
 
-    public function matches(iterable $other, Closure $equality): bool
+    public function matches(Sequence $other, Closure $equality): bool
     {
         $pairing = new Pairing(equality: $equality);
 
-        return Retention::during(read: fn(): bool => is_array($this->elements) && is_array($other)
-            ? $pairing->isCompleteInMemory(left: $this->elements, right: $other)
-            : $pairing->isComplete(left: $this, right: $other));
+        return Retention::during(read: fn(): bool => is_array($this->elements) && is_array($other->elements)
+            ? $pairing->isCompleteInMemory(left: $this->elements, right: $other->elements)
+            : $pairing->isComplete(left: $this, right: $other->elements));
     }
 }

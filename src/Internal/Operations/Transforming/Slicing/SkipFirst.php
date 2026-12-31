@@ -12,10 +12,6 @@ final readonly class SkipFirst
     {
     }
 
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @return Generator<int|string, mixed>
-     */
     public function apply(iterable $elements): Generator
     {
         $position = 0;

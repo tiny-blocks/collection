@@ -18,12 +18,16 @@ use Closure;
 interface Elementwise extends Fusible
 {
     /**
-     * Returns what each element goes through.
+     * Tells whether the closures choose if an element stays, instead of giving its new value.
      *
-     * A closure receives the element and its key. It comes with whether it chooses if the element stays, instead of
-     * giving its new value.
-     *
-     * @return list<array{Closure, bool}> The closures, in the order they run.
+     * @return bool True when they choose.
      */
-    public function steps(): array;
+    public function selects(): bool;
+
+    /**
+     * Returns the closures that each element goes through. Each one receives the element and its key.
+     *
+     * @return array<int|string, Closure> The closures, in the order they run.
+     */
+    public function closures(): array;
 }

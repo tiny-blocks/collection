@@ -43,16 +43,9 @@ final readonly class Add implements Bulk, Fusible
         return array_merge(Values::of(elements: $elements), $this->newElements->values());
     }
 
-    /**
-     * @param list<Add> $operations
-     */
     public function fusedWith(array $operations): Operation
     {
-        $following = [];
-
-        foreach ($operations as $operation) {
-            $following[] = $operation->newElements;
-        }
+        $following = array_map(static fn(Add $operation): Operands => $operation->newElements, $operations);
 
         return new Add(newElements: $this->newElements->followedBy(...$following));
     }

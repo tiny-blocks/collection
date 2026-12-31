@@ -8,9 +8,6 @@ use function count;
 
 final readonly class Operands
 {
-    /**
-     * @param list<list<mixed>> $chunks
-     */
     private function __construct(private array $chunks)
     {
     }

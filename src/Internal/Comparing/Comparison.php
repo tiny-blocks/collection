@@ -55,7 +55,7 @@ final class Comparison
             ObjectKind::HASHABLE,
             ObjectKind::EQUATABLE  => $left->equals($right) === true,
             ObjectKind::COLLECTION => Sequence::of(elements: $left)->matches(
-                other: $right,
+                other: Sequence::of(elements: $right),
                 equality: fn(mixed $element, mixed $counterpart): bool => !is_array($element)
                     && $this->areValuesEqual(left: $element, right: $counterpart)
             )

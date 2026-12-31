@@ -8,9 +8,6 @@ use Generator;
 use TinyBlocks\Collection\Internal\Comparing\Occurrences;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
-/**
- * @implements Operation<int|string, mixed>
- */
 final readonly class Distinct implements Operation
 {
     public function apply(iterable $elements): Generator

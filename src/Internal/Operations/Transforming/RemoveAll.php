@@ -34,11 +34,9 @@ final readonly class RemoveAll implements Elementwise
         }
     }
 
-    public function steps(): array
+    public function selects(): bool
     {
-        $predicate = $this->predicate;
-
-        return [[static fn(mixed &$value): bool => !is_null($predicate) && !$predicate($value), true]];
+        return true;
     }
 
     public function collect(iterable $elements): array
@@ -53,5 +51,12 @@ final readonly class RemoveAll implements Elementwise
         }
 
         return $collected;
+    }
+
+    public function closures(): array
+    {
+        $predicate = $this->predicate;
+
+        return [static fn(mixed &$value): bool => !is_null($predicate) && !$predicate($value)];
     }
 }

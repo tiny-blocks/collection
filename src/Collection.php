@@ -6,13 +6,12 @@ namespace TinyBlocks\Collection;
 
 use Closure;
 use JsonSerializable;
-use TinyBlocks\Collection\Internal\Comparing\Comparison;
-use TinyBlocks\Collection\Internal\Comparing\Sequence;
 use TinyBlocks\Collection\Internal\EagerPipeline;
 use TinyBlocks\Collection\Internal\Elements;
 use TinyBlocks\Collection\Internal\Hashing\Fingerprint;
 use TinyBlocks\Collection\Internal\JsonBehavior;
 use TinyBlocks\Collection\Internal\LazyPipeline;
+use TinyBlocks\Collection\Internal\Materialization;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Each;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Equality;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Extreme;
@@ -20,7 +19,7 @@ use TinyBlocks\Collection\Internal\Operations\Resolving\Find;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Join;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Position;
 use TinyBlocks\Collection\Internal\Operations\Resolving\Reduce;
-use TinyBlocks\Collection\Internal\Operations\Resolving\Size;
+use TinyBlocks\Collection\Internal\Operations\Resolving\Satisfaction;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Add;
 use TinyBlocks\Collection\Internal\Operations\Transforming\DiscardKeys;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Distinct;
@@ -40,7 +39,6 @@ use Traversable;
 use UnitEnum;
 
 use function is_array;
-use function is_object;
 
 /**
  * Default Collectible implementation backed by an eager or lazy evaluation pipeline.
@@ -60,16 +58,15 @@ class Collection implements Collectible, JsonSerializable
 {
     use JsonBehavior;
 
-    /** @param Pipeline<TValue> $pipeline */
     private function __construct(private readonly Pipeline $pipeline)
     {
     }
 
     public static function createFrom(iterable $elements): static
     {
-        return new static(pipeline: EagerPipeline::from(
-            elements: is_array($elements) ? $elements : Elements::in(source: $elements)
-        ));
+        return new static(pipeline: new EagerPipeline(materialization: new Materialization(
+            cache: is_array($elements) ? $elements : Elements::in(source: $elements)
+        )));
     }
 
     public static function createLazyFrom(iterable $elements): static
@@ -84,7 +81,9 @@ class Collection implements Collectible, JsonSerializable
 
     public static function createFromClosure(Closure $factory): static
     {
-        return new static(pipeline: EagerPipeline::from(elements: Elements::in(source: $factory())));
+        return new static(pipeline: new EagerPipeline(
+            materialization: new Materialization(cache: Elements::in(source: $factory()))
+        ));
     }
 
     public static function createLazyFromEmpty(): static
@@ -126,7 +125,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function count(): int
     {
-        return Size::of(elements: $this->pipeline->elements());
+        return $this->pipeline->size();
     }
 
     public function first(mixed $defaultValueIfNotFound = null): mixed
@@ -175,11 +174,9 @@ class Collection implements Collectible, JsonSerializable
 
     public function equals(Collectible $other): bool
     {
-        return $this === $other || Sequence::of(elements: $this->pipeline->elements())->matches(
-            other: $other instanceof Collection ? $other->pipeline->elements() : $other,
-            equality: static fn(mixed $left, mixed $right): bool => is_object($left)
-                && is_object($right)
-                && new Comparison()->areObjectsEqual(left: $left, right: $right)
+        return $this === $other || Equality::between(
+            left: $this->pipeline->elements(),
+            right: $other instanceof Collection ? $other->pipeline->elements() : $other
         );
     }
 
@@ -206,13 +203,7 @@ class Collection implements Collectible, JsonSerializable
      */
     public function hasAny(Closure $predicate): bool
     {
-        foreach ($this->pipeline->elements() as $element) {
-            if ($predicate($element)) {
-                return true;
-            }
-        }
-
-        return false;
+        return Satisfaction::byAny(elements: $this->pipeline->elements(), predicate: $predicate);
     }
 
     /**
@@ -231,7 +222,7 @@ class Collection implements Collectible, JsonSerializable
      */
     public function lowest(?Closure $comparator = null, mixed $defaultValueIfNotFound = null): mixed
     {
-        return Extreme::lowest(
+        return Extreme::LOWEST->among(
             elements: $this->pipeline->elements(),
             comparator: $comparator,
             defaultValueIfNotFound: $defaultValueIfNotFound
@@ -280,13 +271,7 @@ class Collection implements Collectible, JsonSerializable
      */
     public function hasOnly(Closure $predicate): bool
     {
-        foreach ($this->pipeline->elements() as $element) {
-            if (!$predicate($element)) {
-                return false;
-            }
-        }
-
-        return true;
+        return Satisfaction::byEvery(elements: $this->pipeline->elements(), predicate: $predicate);
     }
 
     /**
@@ -305,7 +290,7 @@ class Collection implements Collectible, JsonSerializable
      */
     public function highest(?Closure $comparator = null, mixed $defaultValueIfNotFound = null): mixed
     {
-        return Extreme::highest(
+        return Extreme::HIGHEST->among(
             elements: $this->pipeline->elements(),
             comparator: $comparator,
             defaultValueIfNotFound: $defaultValueIfNotFound
@@ -314,7 +299,7 @@ class Collection implements Collectible, JsonSerializable
 
     public function isEmpty(): bool
     {
-        return Size::isZero(elements: $this->pipeline->elements());
+        return $this->pipeline->isEmpty();
     }
 
     public function toArray(KeyPreservation $keyPreservation = KeyPreservation::PRESERVE): array

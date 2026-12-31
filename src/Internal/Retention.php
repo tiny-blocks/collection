@@ -14,11 +14,6 @@ final class Retention
     {
     }
 
-    /**
-     * @template TOutcome
-     * @param Closure(): TOutcome $read
-     * @return TOutcome
-     */
     public static function during(Closure $read): mixed
     {
         Retention::$readers++;

@@ -17,27 +17,13 @@ parameters:
           path: src/Collectible.php
         - identifier: generics.variance
           path: src/Collection.php
-        # `map` and `groupBy` change the element type, and a stage does not carry the type that it gives.
+        # The code of src/Internal/ carries no PHPDoc, so what a stage or a resolver gives has no element type.
         - identifier: return.type
           path: src/Collection.php
-          count: 2
-        # LazyPipeline defers element production, holding its source as `iterable|Closure` until
-        # iteration. The element type is only realized on materialization, so level max cannot bind
-        # the template through the constructor. `new LazyPipeline(...)` then reads as `<mixed>`, which
-        # leaves the source parameter without an iterable value type and the typed `from`,
-        # `fromClosure`, and `pipe` returns unnarrowable. The lazy design is intentional. Suppressed
-        # by identifier and path.
         - identifier: missingType.iterableValue
           path: src/Internal/LazyPipeline.php
-        - identifier: return.type
-          path: src/Internal/LazyPipeline.php
-        # Only the native `unserialize` assigns the materialization, from the payload.
-        - identifier: property.unusedType
-          path: src/Internal/EagerPipeline.php
-        # src/Internal/ operations and resolvers carry no PHPDoc per php-library-code-style.md.
-        # Their iterable value types and mixed-origin argument types cannot be annotated in
-        # code (the generics carve-out covers only template type parameters, which these
-        # collaborators do not need). Suppressed by identifier per file.
+        # The operations and resolvers of src/Internal/ carry no PHPDoc, so the types of their iterables and
+        # mixed arguments are not known to the analyzer.
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Resolving/Each.php
         - identifier: callable.nonCallable
@@ -62,14 +48,6 @@ parameters:
           path: src/Internal/Operations/Operands.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/FlatMap.php
-        # A stage absorbs only operations that can be fused with it, which the analyzer cannot follow.
-        - identifier: argument.type
-          path: src/Internal/Operations/Transforming/ElementwiseFusion.php
-        # A closure can receive the key by reference, so its type is not known after the call.
-        - identifier: generator.keyType
-          path: src/Internal/Operations/Transforming/Fused.php
-        - identifier: offsetAccess.invalidOffset
-          path: src/Internal/Operations/Transforming/Fused.php
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/GroupInto.php
         - identifier: offsetAccess.invalidOffset
@@ -96,8 +74,6 @@ parameters:
           path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
         - identifier: method.notFound
           path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
-        - identifier: return.type
-          path: src/Internal/Operations/Transforming/Ranking/NaturalOrder.php
         - identifier: missingType.iterableValue
           path: src/Internal/Operations/Transforming/Ranking/NativeRanking.php
         - identifier: missingType.generics
@@ -105,8 +81,6 @@ parameters:
         - identifier: missingType.generics
           path: src/Internal/Operations/Transforming/RemoveAll.php
         - identifier: missingType.iterableValue
-          path: src/Internal/Stages.php
-        - identifier: argument.type
           path: src/Internal/Stages.php
         - identifier: missingType.iterableValue
           path: src/Internal/Serialization.php
@@ -160,8 +134,6 @@ parameters:
         - identifier: missingType.iterableValue
           path: src/Internal/Comparing/Comparison.php
         - identifier: method.notFound
-          path: src/Internal/Comparing/Comparison.php
-        - identifier: argument.type
           path: src/Internal/Comparing/Comparison.php
         - identifier: missingType.iterableValue
           path: src/Internal/Comparing/Sought/AnySought.php
@@ -222,6 +194,10 @@ parameters:
             - tests/Unit/CollectionRepetitionTest.php
         - identifier: argument.type
           path: tests/Unit/CollectionGeneratorTest.php
+        - identifier: argument.type
+          path: tests/Unit/InternalCostTest.php
+        - identifier: method.nonObject
+          path: tests/Unit/InternalCostTest.php
         - identifier: property.nonObject
           path: tests/Unit/CollectionEqualityTest.php
         - identifier: argument.type
@@ -238,4 +214,84 @@ parameters:
           path: tests/Unit/CollectionLifecycleTest.php
         - identifier: argument.type
           path: tests/Unit/CollectionLifecycleTest.php
+        # The code of src/Internal/ and the private members carry no PHPDoc, so the types of their iterables,
+        # generics, and mixed values are not known to the analyzer.
+        - identifier: argument.type
+          paths:
+            - src/Internal/Comparing/Occurrences.php
+            - src/Internal/LazyPipeline.php
+            - src/Internal/Operations/Operands.php
+            - src/Internal/Operations/Transforming/Add.php
+            - src/Internal/Operations/Transforming/Remove.php
+        - identifier: argument.unpackNonIterable
+          paths:
+            - src/Internal/Operations/Transforming/ElementwisePass.php
+        - identifier: callable.nonCallable
+          paths:
+            - src/Internal/Operations/Transforming/Map.php
+            - src/Internal/Operations/Transforming/Predicates.php
+            - src/Internal/Operations/Transforming/Transformations.php
+        - identifier: generator.keyType
+          paths:
+            - src/Internal/LazyPipeline.php
+            - src/Internal/Operations/Transforming/Segment.php
+        - identifier: method.nonObject
+          paths:
+            - src/Internal/Operations/Transforming/ElementwisePass.php
+            - src/Internal/Stages.php
+        - identifier: missingType.generics
+          paths:
+            - src/Collection.php
+            - src/Internal/Comparing/ObjectType.php
+            - src/Internal/Comparing/ScalarProperties.php
+            - src/Internal/EagerPipeline.php
+            - src/Internal/LazyPipeline.php
+            - src/Internal/Materialization.php
+            - src/Internal/Operations/Transforming/DiscardKeys.php
+            - src/Internal/Operations/Transforming/Distinct.php
+            - src/Internal/Operations/Transforming/ElementwisePass.php
+            - src/Internal/Operations/Transforming/Filter.php
+            - src/Internal/Operations/Transforming/KeyInto.php
+            - src/Internal/Operations/Transforming/Map.php
+            - src/Internal/Operations/Transforming/Refined.php
+            - src/Internal/Operations/Transforming/Segment.php
+            - src/Internal/Replaying/BufferedElements.php
+            - src/Internal/Serialization.php
+            - src/Internal/Stages.php
+        - identifier: missingType.iterableValue
+          paths:
+            - src/Internal/Comparing/ObjectTypes.php
+            - src/Internal/Comparing/Occurrences.php
+            - src/Internal/Elements.php
+            - src/Internal/Materialization.php
+            - src/Internal/Operations/Resolving/Equality.php
+            - src/Internal/Operations/Resolving/Extreme.php
+            - src/Internal/Operations/Resolving/Position.php
+            - src/Internal/Operations/Resolving/Satisfaction.php
+            - src/Internal/Operations/Transforming/ElementwisePass.php
+            - src/Internal/Operations/Transforming/Filter.php
+            - src/Internal/Operations/Transforming/Map.php
+            - src/Internal/Operations/Transforming/Predicates.php
+            - src/Internal/Operations/Transforming/Slicing/DropLast.php
+            - src/Internal/Operations/Transforming/Slicing/SkipFirst.php
+            - src/Internal/Operations/Transforming/Slicing/TakeFirst.php
+            - src/Internal/Operations/Transforming/Slicing/Window.php
+            - src/Internal/Operations/Transforming/Transformations.php
+            - src/Internal/Operations/Values.php
+        - identifier: offsetAccess.invalidOffset
+          paths:
+            - src/Internal/Operations/Transforming/Slicing/Window.php
+        - identifier: offsetAccess.nonOffsetAccessible
+          paths:
+            - src/Internal/Comparing/Occurrences.php
+        - identifier: return.type
+          paths:
+            - src/Internal/Comparing/ObjectTypes.php
+            - src/Internal/Comparing/Sequence.php
+            - src/Internal/Operations/Transforming/ElementwisePass.php
+            - src/Internal/Operations/Transforming/Filter.php
+            - src/Internal/Operations/Transforming/Map.php
+            - src/Internal/Operations/Transforming/Predicates.php
+            - src/Internal/Operations/Transforming/Transformations.php
+            - src/Internal/Stages.php
     reportUnmatchedIgnoredErrors: true

@@ -10,9 +10,6 @@ final class ObjectType
 {
     private ?ScalarProperties $scalarProperties = null;
 
-    /**
-     * @param ReflectionClass<object> $reflection
-     */
     private function __construct(
         public readonly ObjectKind $kind,
         private readonly ReflectionClass $reflection,

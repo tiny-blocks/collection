@@ -12,10 +12,6 @@ final readonly class TakeFirst
     {
     }
 
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @return Generator<int|string, mixed>
-     */
     public function apply(iterable $elements): Generator
     {
         $taken = 0;

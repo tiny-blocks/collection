@@ -4,22 +4,16 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Collection\Internal\Operations\Transforming;
 
-use Closure;
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Elementwise;
 
+use function array_first;
 use function count;
 
-/**
- * @implements Elementwise<int|string, mixed>
- */
 final readonly class Map implements Elementwise
 {
     use ElementwiseFusion;
 
-    /**
-     * @param array<int|string, Closure> $transformations
-     */
     public function __construct(private array $transformations)
     {
     }
@@ -27,7 +21,7 @@ final readonly class Map implements Elementwise
     public function apply(iterable $elements): Generator
     {
         if (count($this->transformations) !== 1) {
-            return yield from Fused::from(operations: [$this])->apply(elements: $elements);
+            return yield from new ElementwisePass(operations: [$this])->apply(elements: $elements);
         }
 
         $transformation = array_first($this->transformations);
@@ -37,21 +31,15 @@ final readonly class Map implements Elementwise
         }
     }
 
-    public function steps(): array
+    public function selects(): bool
     {
-        $steps = [];
-
-        foreach ($this->transformations as $transformation) {
-            $steps[] = [$transformation, false];
-        }
-
-        return $steps;
+        return false;
     }
 
     public function collect(iterable $elements): array
     {
         if (count($this->transformations) !== 1) {
-            return Fused::from(operations: [$this])->collect(elements: $elements);
+            return new ElementwisePass(operations: [$this])->collect(elements: $elements);
         }
 
         $collected = [];
@@ -62,5 +50,10 @@ final readonly class Map implements Elementwise
         }
 
         return $collected;
+    }
+
+    public function closures(): array
+    {
+        return array_values($this->transformations);
     }
 }

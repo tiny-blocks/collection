@@ -39,31 +39,10 @@ final readonly class Remove implements Fusible
 
     public function collect(iterable $elements): array
     {
-        return $this->unwanted->haveObjects()
-            ? iterator_to_array($this->apply(elements: $elements))
-            : $this->collectUnequal(elements: $elements);
-    }
-
-    /**
-     * @param list<Remove> $operations
-     */
-    public function fusedWith(array $operations): Operation
-    {
-        $following = [];
-
-        foreach ($operations as $operation) {
-            $following[] = $operation->unwanted;
+        if ($this->unwanted->haveObjects()) {
+            return iterator_to_array($this->apply(elements: $elements));
         }
 
-        return new Remove(unwanted: $this->unwanted->followedBy(...$following));
-    }
-
-    /**
-     * @param iterable<int|string, mixed> $elements
-     * @return array<int|string, mixed>
-     */
-    private function collectUnequal(iterable $elements): array
-    {
         $unwanted = $this->unwanted->values();
         $remaining = [];
 
@@ -74,5 +53,12 @@ final readonly class Remove implements Fusible
         }
 
         return $remaining;
+    }
+
+    public function fusedWith(array $operations): Operation
+    {
+        $following = array_map(static fn(Remove $operation): Operands => $operation->unwanted, $operations);
+
+        return new Remove(unwanted: $this->unwanted->followedBy(...$following));
     }
 }

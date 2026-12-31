@@ -20,13 +20,16 @@ use TinyBlocks\Collection\Internal\Operations\Bulk;
 use TinyBlocks\Collection\Internal\Operations\Operands;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Add;
 use TinyBlocks\Collection\Internal\Operations\Transforming\DiscardKeys;
+use TinyBlocks\Collection\Internal\Operations\Transforming\ElementwisePass;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Filter;
-use TinyBlocks\Collection\Internal\Operations\Transforming\Fused;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Map;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Predicates;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\ComparatorRanking;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\EnumRanking;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\NativeRanking;
 use TinyBlocks\Collection\Internal\Operations\Transforming\Ranking\NaturalOrder;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Refined;
+use TinyBlocks\Collection\Internal\Operations\Transforming\Transformations;
 use TinyBlocks\Collection\Internal\Serialization;
 use TinyBlocks\Collection\Internal\Stages;
 use TinyBlocks\Collection\KeyPreservation;
@@ -35,15 +38,15 @@ final class InternalCostTest extends TestCase
 {
     public function testStagesWhenOneRunsAloneThenItIsNotFused(): void
     {
-        /** @Given an operation between two others that it cannot be with */
+        /** @Given an operation that cannot be with the one that comes next */
         $filter = new Filter(predicates: []);
-        $stages = [Add::these(newElements: [1]), $filter, new DiscardKeys()];
+        $discard = new DiscardKeys();
 
-        /** @When fusing them */
-        $actual = Stages::fused(stages: $stages);
+        /** @When the other one follows it */
+        $actual = Stages::followedBy(stages: [$filter], operation: $discard);
 
         /** @Then each one is kept as it is */
-        self::assertSame($stages, $actual);
+        self::assertSame([$filter, $discard], $actual);
     }
 
     #[DataProvider('rankingsOfNaturalOrders')]
@@ -55,18 +58,6 @@ final class InternalCostTest extends TestCase
 
         /** @Then it is the one that costs the least for that order */
         self::assertSame($expected, $actual::class);
-    }
-
-    public function testStagesWhenTheyHaveClosuresThenTheyStayApart(): void
-    {
-        /** @Given an operation with a closure */
-        $map = new Map(transformations: [static fn(int $value): int => $value]);
-
-        /** @When another one follows it */
-        $actual = Stages::followedBy(stages: [$map], operation: $map);
-
-        /** @Then the call only appends it, and both are fused by the read */
-        self::assertSame([$map, $map], $actual);
     }
 
     #[DataProvider('elementsToEncode')]
@@ -84,6 +75,18 @@ final class InternalCostTest extends TestCase
 
         /** @Then only elements in memory that are scalar or null do without the mapper */
         self::assertSame($expected, $actual);
+    }
+
+    public function testPredicatesWhenThereIsOneThenItIsCalledDirectly(): void
+    {
+        /** @Given a predicate */
+        $predicate = static fn(int $value): bool => $value > 1;
+
+        /** @When merging it alone */
+        $actual = new Predicates(predicates: [$predicate])->merged();
+
+        /** @Then it is the same closure, without a loop around it */
+        self::assertSame($predicate, $actual);
     }
 
     public function testStagesWhenAnOperationRepeatsThenASingleOneIsHeld(): void
@@ -118,6 +121,18 @@ final class InternalCostTest extends TestCase
 
         /** @And they were never compared, so the time does not grow with the square of the size */
         self::assertSame([0, 0], [$first->comparisons, $second->comparisons]);
+    }
+
+    public function testTransformationsWhenThereIsOneThenItIsCalledDirectly(): void
+    {
+        /** @Given a transformation */
+        $transformation = static fn(int $value): int => ($value * 2);
+
+        /** @When merging it alone */
+        $actual = new Transformations(transformations: [$transformation])->merged();
+
+        /** @Then it is the same closure, without a loop around it */
+        self::assertSame($transformation, $actual);
     }
 
     public function testStagesWhenElementsAreInMemoryThenTheyAreNotStreamed(): void
@@ -202,6 +217,22 @@ final class InternalCostTest extends TestCase
         );
     }
 
+    public function testStagesWhenATransformationFollowsAPredicateThenTheyStayApart(): void
+    {
+        /** @Given a predicate and a transformation */
+        $filter = new Filter(predicates: []);
+        $map = new Map(transformations: [static fn(int $value): int => $value]);
+
+        /** @When the transformation follows a pass that ends with the predicate */
+        $actual = Stages::followedBy(
+            stages: Stages::followedBy(stages: [$map], operation: $filter),
+            operation: $map
+        );
+
+        /** @Then the pass stays direct, and the transformation starts another one */
+        self::assertSame([ElementwisePass::class, Map::class], array_map(get_class(...), $actual));
+    }
+
     public function testObjectTypesWhenClassIsAlreadyKnownThenItIsNotInspectedAgain(): void
     {
         /** @Given the type of the object */
@@ -241,20 +272,21 @@ final class InternalCostTest extends TestCase
         self::assertTrue($actual);
     }
 
-    public function testStagesWhenElementwiseOperationsFollowEachOtherThenTheyShareAPass(): void
-    {
-        /** @Given two operations that decide about each element */
-        $stages = [
-            new Map(transformations: [static fn(int $value): int => $value]),
-            new Filter(predicates: []),
-            new DiscardKeys()
-        ];
+    #[DataProvider('passesToMerge')]
+    public function testStagesWhenElementwiseOperationsShareAPassThenTheDirectFormIsUsed(
+        string $expected,
+        Filter|Map $first,
+        Filter|Map $second
+    ): void {
+        /** @Given an operation */
+        /** @When another one follows it */
+        $actual = array_map(
+            static fn(ElementwisePass $pass): string => $pass->merged()::class,
+            Stages::followedBy(stages: [$first], operation: $second)
+        );
 
-        /** @When fusing them */
-        $actual = Stages::fused(stages: $stages);
-
-        /** @Then they are a single stage */
-        self::assertSame([Fused::class, DiscardKeys::class], array_map(get_class(...), $actual));
+        /** @Then both share a pass, in the form that costs the least for their kinds */
+        self::assertSame([$expected], $actual);
     }
 
     public function testScalarPropertiesWhenNumberSitsInNullableOneThenLooseComparisonIsPossible(): void
@@ -278,6 +310,18 @@ final class InternalCostTest extends TestCase
             'Array after a scalar'    => [false, [1, [2]]],
             'Object after a scalar'   => [false, [1, new Release(name: 'stable', number: 1)]],
             'Scalar after an object'  => [false, [new Release(name: 'stable', number: 1), 1]]
+        ];
+    }
+
+    public static function passesToMerge(): array
+    {
+        $map = new Map(transformations: [static fn(int $value): int => $value]);
+        $filter = new Filter(predicates: []);
+
+        return [
+            'Two predicates'               => ['expected' => Filter::class, 'first' => $filter, 'second' => $filter],
+            'Two transformations'          => ['expected' => Map::class, 'first' => $map, 'second' => $map],
+            'Transformation and predicate' => ['expected' => Refined::class, 'first' => $map, 'second' => $filter]
         ];
     }
 

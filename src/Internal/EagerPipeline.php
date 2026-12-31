@@ -7,85 +7,39 @@ namespace TinyBlocks\Collection\Internal;
 use Generator;
 use TinyBlocks\Collection\Internal\Operations\Operation;
 
-use function is_null;
+use function count;
 
-/**
- * @template TValue
- * @implements Pipeline<TValue>
- */
-final class EagerPipeline implements Pipeline
+final readonly class EagerPipeline implements Pipeline
 {
     private const string SERIALIZED_KEY = "\0" . self::class . "\0materialization";
 
-    /** @var array<int|string, TValue> */
-    private array $source = [];
-
-    /** @var list<Operation<int|string, mixed>> */
-    private array $stages = [];
-
-    /** @var Materialization<TValue>|null */
-    private ?Materialization $materialization = null;
-
-    /**
-     * @param array<int|string, TValue> $source
-     * @param list<Operation<int|string, mixed>> $stages
-     */
-    private function __construct(array $source, array $stages)
+    public function __construct(private Materialization $materialization)
     {
-        $this->source = $source;
-        $this->stages = $stages;
     }
 
-    /**
-     * @template TElement
-     * @param array<int|string, TElement> $elements
-     * @return EagerPipeline<TElement>
-     */
-    public static function from(array $elements): EagerPipeline
+    public function size(): int
     {
-        return new EagerPipeline(source: $elements, stages: []);
+        return count(($this->materialization->cache ?? $this->materialization->evaluated()));
     }
 
     public function pipe(Operation $operation): Pipeline
     {
-        $this->restore();
-
-        return new EagerPipeline(
-            source: $this->source,
-            stages: Stages::followedBy(stages: $this->stages, operation: $operation)
-        );
+        return new EagerPipeline(materialization: $this->materialization->followedBy(operation: $operation));
     }
 
-    private function restore(): void
+    public function isEmpty(): bool
     {
-        if (is_null($this->materialization)) {
-            return;
-        }
-
-        $this->source = $this->materialization->elements();
-        $this->stages = $this->materialization->stages();
-        $this->materialization = null;
+        return $this->elements() === [];
     }
 
     public function settled(): ?array
     {
-        $this->restore();
-
-        return $this->stages === [] ? $this->source : null;
+        return $this->materialization->settled();
     }
 
     public function elements(): array
     {
-        $this->restore();
-
-        if ($this->stages !== []) {
-            /** @var array<int|string, TValue> $collected */
-            $collected = Stages::collect(source: $this->source, stages: $this->stages);
-            $this->source = $collected;
-            $this->stages = [];
-        }
-
-        return $this->source;
+        return ($this->materialization->cache ?? $this->materialization->evaluated());
     }
 
     public function iterator(): Generator
@@ -93,13 +47,8 @@ final class EagerPipeline implements Pipeline
         yield from $this->elements();
     }
 
-    public function __wakeup(): void
-    {
-        $this->restore();
-    }
-
     public function __serialize(): array
     {
-        return [self::SERIALIZED_KEY => Materialization::from(elements: $this->elements())];
+        return [self::SERIALIZED_KEY => new Materialization(cache: $this->elements())];
     }
 }

@@ -11,11 +11,11 @@ trait ElementwiseFusion
 {
     public function absorbs(Operation $operation): bool
     {
-        return $operation instanceof Elementwise;
+        return $operation instanceof Elementwise && ($operation->selects() || !$this->selects());
     }
 
     public function fusedWith(array $operations): Operation
     {
-        return Fused::from(operations: [$this, ...$operations]);
+        return new ElementwisePass(operations: array_merge([$this], $operations));
     }
 }

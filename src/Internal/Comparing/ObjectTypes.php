@@ -6,7 +6,6 @@ namespace TinyBlocks\Collection\Internal\Comparing;
 
 final class ObjectTypes
 {
-    /** @var array<class-string, ObjectType> */
     private static array $known = [];
 
     private function __construct()

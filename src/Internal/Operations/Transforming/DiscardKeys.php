@@ -8,9 +8,6 @@ use Generator;
 use TinyBlocks\Collection\Internal\Operations\Bulk;
 use TinyBlocks\Collection\Internal\Operations\Values;
 
-/**
- * @implements Bulk<int|string, mixed>
- */
 final readonly class DiscardKeys implements Bulk
 {
     public function apply(iterable $elements): Generator

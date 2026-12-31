@@ -15,9 +15,6 @@ final class Position
     {
     }
 
-    /**
-     * @param array<int|string, mixed>|Generator<int|string, mixed> $elements
-     */
     public static function at(int $index, array|Generator $elements, mixed $defaultValueIfNotFound): mixed
     {
         if ($index < 0) {
@@ -35,9 +32,6 @@ final class Position
             );
     }
 
-    /**
-     * @param array<int|string, mixed>|Generator<int|string, mixed> $elements
-     */
     public static function last(array|Generator $elements, mixed $defaultValueIfNotFound): mixed
     {
         if ($elements === []) {
@@ -46,12 +40,9 @@ final class Position
 
         return is_array($elements)
             ? array_last($elements)
-            : Position::lastStreamed(elements: $elements, defaultValueIfNotFound: $defaultValueIfNotFound);
+            : StreamedTail::of(elements: $elements, defaultValueIfNotFound: $defaultValueIfNotFound);
     }
 
-    /**
-     * @param array<int|string, mixed>|Generator<int|string, mixed> $elements
-     */
     public static function first(array|Generator $elements, mixed $defaultValueIfNotFound): mixed
     {
         foreach ($elements as $element) {
@@ -59,19 +50,5 @@ final class Position
         }
 
         return $defaultValueIfNotFound;
-    }
-
-    /**
-     * @param Generator<int|string, mixed> $elements
-     */
-    private static function lastStreamed(Generator $elements, mixed $defaultValueIfNotFound): mixed
-    {
-        $last = $defaultValueIfNotFound;
-
-        foreach ($elements as $element) {
-            $last = $element;
-        }
-
-        return $last;
     }
 }
